@@ -1,0 +1,70 @@
+[Job] Started at Wed Apr 22 12:13:04 IST 2026
+[Job] Node:    node07.local
+[Job] Command: python train.py --lead 1 --backbone mamba 
+-----------------------------------------------
+
+[Config] backbone=mamba  lead=1  seq_len=6  batch_size=8  device=cuda
+[Data] train=342  val=71  test=71
+[Data] WeightedRandomSampler  weight range: 1.13–3.00
+[Model] MambaDroughtNet — 146,202 trainable params
+[Check] Forward pass...
+[Check] OK — logits (2, 3, 129, 135)
+
+======================================================================
+Training CRISP-ST-DroughtNet  |  device=cuda
+Loss: Focal(γ=2.0) + 0.5×Ordinal
+LR schedule: linear warmup (5 ep) → CosineWarmRestarts(T0=15)
+Checkpoint metric: val_HSS | patience=20
+======================================================================
+
+Ep 001 (45.6s) lr=1.08e-04  trn_loss=0.5738  val_loss=0.2411  val_hss=0.2710  val_crpss=-0.0274  val_f1_sev=0.1248  val_recall_sev=0.0733
+  -> Best saved  hss=0.2710  crpss=-0.0274  f1_sev=0.1248
+Ep 002 (42.1s) lr=1.56e-04  trn_loss=0.3892  val_loss=0.2175  val_hss=0.3381  val_crpss=0.0469  val_f1_sev=0.1698  val_recall_sev=0.1033
+  -> Best saved  hss=0.3381  crpss=0.0469  f1_sev=0.1698
+Ep 003 (42.1s) lr=2.04e-04  trn_loss=0.3722  val_loss=0.2026  val_hss=0.2780  val_crpss=0.1309  val_f1_sev=0.2009  val_recall_sev=0.1246
+Ep 004 (42.4s) lr=2.52e-04  trn_loss=0.3295  val_loss=0.1998  val_hss=0.3596  val_crpss=0.1396  val_f1_sev=0.2464  val_recall_sev=0.1620
+  -> Best saved  hss=0.3596  crpss=0.1396  f1_sev=0.2464
+Ep 005 (55.1s) lr=3.00e-04  trn_loss=0.3322  val_loss=0.1910  val_hss=0.3010  val_crpss=0.2095  val_f1_sev=0.2860  val_recall_sev=0.2017
+Ep 006 (52.7s) lr=2.97e-04  trn_loss=0.3139  val_loss=0.2030  val_hss=0.3974  val_crpss=0.1267  val_f1_sev=0.3540  val_recall_sev=0.2793
+  -> Best saved  hss=0.3974  crpss=0.1267  f1_sev=0.3540
+Ep 007 (61.2s) lr=2.87e-04  trn_loss=0.3250  val_loss=0.2078  val_hss=0.4115  val_crpss=0.0900  val_f1_sev=0.3123  val_recall_sev=0.2250
+  -> Best saved  hss=0.4115  crpss=0.0900  f1_sev=0.3123
+Ep 008 (48.4s) lr=2.71e-04  trn_loss=0.3101  val_loss=0.1871  val_hss=0.3485  val_crpss=0.2463  val_f1_sev=0.3599  val_recall_sev=0.2829
+Ep 009 (42.1s) lr=2.51e-04  trn_loss=0.3064  val_loss=0.1957  val_hss=0.4008  val_crpss=0.1655  val_f1_sev=0.3220  val_recall_sev=0.2362
+Ep 010 (42.1s) lr=2.25e-04  trn_loss=0.3217  val_loss=0.1917  val_hss=0.3904  val_crpss=0.1901  val_f1_sev=0.3333  val_recall_sev=0.2484
+Ep 011 (49.7s) lr=1.97e-04  trn_loss=0.3224  val_loss=0.1858  val_hss=0.3778  val_crpss=0.2423  val_f1_sev=0.3272  val_recall_sev=0.2372
+Ep 012 (57.4s) lr=1.66e-04  trn_loss=0.3043  val_loss=0.1888  val_hss=0.3854  val_crpss=0.2146  val_f1_sev=0.3202  val_recall_sev=0.2278
+Ep 013 (42.2s) lr=1.35e-04  trn_loss=0.3177  val_loss=0.1916  val_hss=0.3960  val_crpss=0.1892  val_f1_sev=0.3723  val_recall_sev=0.2954
+Ep 014 (42.1s) lr=1.04e-04  trn_loss=0.3114  val_loss=0.1868  val_hss=0.3687  val_crpss=0.2294  val_f1_sev=0.3115  val_recall_sev=0.2221
+Ep 015 (42.2s) lr=7.58e-05  trn_loss=0.3041  val_loss=0.1870  val_hss=0.3717  val_crpss=0.2264  val_f1_sev=0.3248  val_recall_sev=0.2376
+Ep 016 (42.3s) lr=5.05e-05  trn_loss=0.2971  val_loss=0.1867  val_hss=0.3784  val_crpss=0.2262  val_f1_sev=0.3193  val_recall_sev=0.2286
+Ep 017 (42.2s) lr=2.96e-05  trn_loss=0.3080  val_loss=0.1893  val_hss=0.3836  val_crpss=0.2050  val_f1_sev=0.3360  val_recall_sev=0.2515
+Ep 018 (42.1s) lr=1.39e-05  trn_loss=0.3060  val_loss=0.1877  val_hss=0.3840  val_crpss=0.2208  val_f1_sev=0.3490  val_recall_sev=0.2673
+Ep 019 (42.2s) lr=4.27e-06  trn_loss=0.3006  val_loss=0.1865  val_hss=0.3842  val_crpss=0.2294  val_f1_sev=0.3470  val_recall_sev=0.2637
+Ep 020 (42.2s) lr=3.00e-04  trn_loss=0.3074  val_loss=0.1868  val_hss=0.3844  val_crpss=0.2264  val_f1_sev=0.3459  val_recall_sev=0.2619
+Ep 021 (42.2s) lr=2.99e-04  trn_loss=0.2990  val_loss=0.1893  val_hss=0.3869  val_crpss=0.2211  val_f1_sev=0.3376  val_recall_sev=0.2582
+Ep 022 (42.2s) lr=2.97e-04  trn_loss=0.2998  val_loss=0.1843  val_hss=0.3804  val_crpss=0.2377  val_f1_sev=0.2957  val_recall_sev=0.2064
+Ep 023 (42.2s) lr=2.93e-04  trn_loss=0.2925  val_loss=0.1904  val_hss=0.3795  val_crpss=0.1839  val_f1_sev=0.3543  val_recall_sev=0.2914
+Ep 024 (42.2s) lr=2.87e-04  trn_loss=0.2997  val_loss=0.1935  val_hss=0.3815  val_crpss=0.1738  val_f1_sev=0.2925  val_recall_sev=0.2281
+Ep 025 (42.2s) lr=2.80e-04  trn_loss=0.2946  val_loss=0.1858  val_hss=0.3585  val_crpss=0.2294  val_f1_sev=0.3008  val_recall_sev=0.2113
+Ep 026 (42.3s) lr=2.71e-04  trn_loss=0.2966  val_loss=0.1841  val_hss=0.3876  val_crpss=0.2394  val_f1_sev=0.3581  val_recall_sev=0.2735
+Ep 027 (42.2s) lr=2.62e-04  trn_loss=0.2897  val_loss=0.1803  val_hss=0.3666  val_crpss=0.2739  val_f1_sev=0.3479  val_recall_sev=0.2627
+
+Early stopping at epoch 27 (no improvement for 20 epochs)
+
+Training complete. Best val_HSS: 0.4115
+
+======================================================================
+TEST SET EVALUATION  (lead=1)
+======================================================================
+Loaded best model from epoch 7 (val_HSS=0.4115)
+  crpss: 0.119014
+  f1_sev: 0.374579
+  hss: 0.415865
+  loss_focal: 0.131146
+  loss_ordinal: 0.146028
+  loss_total: 0.204160
+  macro_f1: 0.570609
+  recall_sev: 0.277330
+-----------------------------------------------
+[Job] Finished at Wed Apr 22 12:35:13 IST 2026 (exit code: 0)

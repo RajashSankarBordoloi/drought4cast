@@ -1,0 +1,39 @@
+\contentsline {section}{\numberline {1}Background and Context}{2}{section.1}
+\contentsline {subsection}{\numberline {1.1}Project overview}{2}{subsection.1.1}
+\contentsline {subsection}{\numberline {1.2}Model hierarchy}{2}{subsection.1.2}
+\contentsline {subsection}{\numberline {1.3}Key evaluation metrics}{2}{subsection.1.3}
+\contentsline {section}{\numberline {2}DroughtMamba Architecture}{2}{section.2}
+\contentsline {subsection}{\numberline {2.1}Design rationale}{2}{subsection.2.1}
+\contentsline {subsection}{\numberline {2.2}Architecture summary}{3}{subsection.2.2}
+\contentsline {subsection}{\numberline {2.3}Hyperparameters (current run)}{3}{subsection.2.3}
+\contentsline {section}{\numberline {3}Validation Curve and Training Dynamics}{4}{section.3}
+\contentsline {section}{\numberline {4}Lead=1 Test Set Results}{4}{section.4}
+\contentsline {subsection}{\numberline {4.1}Overall skill \IeC {\textemdash } tier comparison}{4}{subsection.4.1}
+\contentsline {subsection}{\numberline {4.2}Confusion matrix}{6}{subsection.4.2}
+\contentsline {subsection}{\numberline {4.3}Precision-recall trade-off for severe drought}{7}{subsection.4.3}
+\contentsline {subsection}{\numberline {4.4}Calibration and reliability}{7}{subsection.4.4}
+\contentsline {subsection}{\numberline {4.5}Class probability distributions}{8}{subsection.4.5}
+\contentsline {subsection}{\numberline {4.6}Predictive uncertainty decomposition}{9}{subsection.4.6}
+\contentsline {subsection}{\numberline {4.7}Conformal prediction sets}{10}{subsection.4.7}
+\contentsline {section}{\numberline {5}Lead=3 Test Set Results}{10}{section.5}
+\contentsline {subsection}{\numberline {5.1}Overall skill}{11}{subsection.5.1}
+\contentsline {subsection}{\numberline {5.2}Confusion matrix}{11}{subsection.5.2}
+\contentsline {subsection}{\numberline {5.3}Calibration at lead=3}{12}{subsection.5.3}
+\contentsline {subsection}{\numberline {5.4}Precision-recall at lead=3}{13}{subsection.5.4}
+\contentsline {subsection}{\numberline {5.5}Conformal sets at lead=3}{13}{subsection.5.5}
+\contentsline {section}{\numberline {6}Seasonal Skill Variation}{14}{section.6}
+\contentsline {subsection}{\numberline {6.1}Skill gradient and physical explanation}{14}{subsection.6.1}
+\contentsline {subsection}{\numberline {6.2}Operational implications}{15}{subsection.6.2}
+\contentsline {section}{\numberline {7}2018 Drought Case Study}{15}{section.7}
+\contentsline {section}{\numberline {8}Summary of Results Across All Figures}{17}{section.8}
+\contentsline {section}{\numberline {9}Discussion}{17}{section.9}
+\contentsline {subsection}{\numberline {9.1}How does DroughtMamba compare to prior tiers?}{17}{subsection.9.1}
+\contentsline {subsection}{\numberline {9.2}What does spatial Mamba contribute?}{17}{subsection.9.2}
+\contentsline {subsection}{\numberline {9.3}The seasonality finding}{18}{subsection.9.3}
+\contentsline {subsection}{\numberline {9.4}The lead=3 predictability ceiling}{18}{subsection.9.4}
+\contentsline {subsection}{\numberline {9.5}Conformal prediction as a novel contribution}{18}{subsection.9.5}
+\contentsline {section}{\numberline {10}Limitations and Known Issues}{18}{section.10}
+\contentsline {section}{\numberline {11}Next Steps}{19}{section.11}
+\contentsline {section}{\numberline {12}Conclusions}{19}{section.12}
+\contentsline {section}{\numberline {A}Experiment Metadata}{20}{appendix.A}
+\contentsline {section}{\numberline {B}Figure Index}{20}{appendix.B}

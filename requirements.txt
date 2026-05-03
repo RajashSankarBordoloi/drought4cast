@@ -1,0 +1,20 @@
+numpy>=1.24
+pandas>=2.0
+xarray>=2023.1
+scipy>=1.10
+torch>=2.0
+pyyaml>=6.0
+matplotlib>=3.7
+scikit-learn>=1.3
+netCDF4>=1.6
+seaborn>=0.12
+tqdm>=4.65
+mlflow>=2.10
+shap>=0.44
+
+# Mamba SSM — requires CUDA >= 11.6 and a compatible GPU.
+# Install manually after confirming CUDA version:
+#   pip install causal-conv1d>=1.2.0
+#   pip install mamba-ssm>=1.2.0
+# causal-conv1d>=1.2.0
+# mamba-ssm>=1.2.0

@@ -1,0 +1,121 @@
+# train.py
+
+#!/usr/bin/env python3
+"""
+droughtmamba2.0 training entry point.
+
+Usage:
+    python train.py [--lead {1,2,3}] [--seed N] [--batch_size N] [--device cuda|cpu]
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+import os
+
+import torch
+import torch.nn as nn
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from config import CRISPConfig
+from utils.reproducibility import seed_everything
+from utils.dataset import load_data
+from models.crisp_st_model import CRISPSTDroughtNet
+from models.mamba_drought_net import MambaDroughtNet
+from models.v2_drought_net import DroughtNetV2
+from training.trainer import Trainer
+
+
+def build_model(backbone: str, cfg: CRISPConfig) -> nn.Module:
+    if backbone == "mamba":
+        return MambaDroughtNet(cfg)
+    if backbone == "v2":
+        return DroughtNetV2(cfg)
+    if backbone == "v2_no_patch":
+        cfg.use_patch_transformer = False
+        return DroughtNetV2(cfg)
+    return CRISPSTDroughtNet(cfg)
+
+
+def parse_args():
+    p = argparse.ArgumentParser(description="Train droughtmamba2.0")
+    p.add_argument("--backbone",    type=str,   default="convgru",
+                   choices=["convgru", "mamba", "v2", "v2_no_patch"],
+                   help="Temporal backbone: convgru, mamba, v2, v2_no_patch (ablation)")
+    p.add_argument("--lead",        type=int,   default=1, choices=[1, 2, 3],
+                   help="Forecast lead time in months (default: 1)")
+    p.add_argument("--batch_size",  type=int,   default=None)
+    p.add_argument("--max_epochs",  type=int,   default=None)
+    p.add_argument("--lr",          type=float, default=None)
+    p.add_argument("--seed",        type=int,   default=42)
+    p.add_argument("--device",      type=str,   default=None)
+    p.add_argument("--no_amp",      action="store_true")
+    p.add_argument("--no_oversample", action="store_true")
+    p.add_argument("--npz_path",    type=str,   default=None,
+                   help="Override cfg.npz_path")
+    return p.parse_args()
+
+
+def main():
+    args = parse_args()
+    cfg  = CRISPConfig()
+
+    # CLI overrides
+    cfg.lead = args.lead
+    if args.batch_size:  cfg.batch_size  = args.batch_size
+    if args.max_epochs:  cfg.max_epochs  = args.max_epochs
+    if args.lr:          cfg.lr          = args.lr
+    if args.device:      cfg.device      = args.device
+    if args.no_amp:      cfg.use_amp     = False
+    if args.no_oversample: cfg.oversample_drought = False
+    if args.npz_path:    cfg.npz_path    = args.npz_path
+
+    cfg.seed = args.seed
+    seed_everything(cfg.seed)
+
+    backbone = args.backbone
+    print(f"\n[Config] backbone={backbone}  lead={cfg.lead}  seq_len={cfg.seq_len}  "
+          f"batch_size={cfg.batch_size}  device={cfg.device}")
+
+    # -- Load data ----------------------------------------------------------
+    data = load_data(cfg)
+
+    # -- Build model --------------------------------------------------------
+    model    = build_model(backbone, cfg)
+    n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    model_name = {"mamba": "MambaDroughtNet", "v2": "DroughtNetV2"}.get(backbone, "CRISPSTDroughtNet")
+    print(f"[Model] {model_name} — {n_params:,} trainable params")
+
+    # -- Quick forward-pass smoke test --------------------------------------
+    # mamba_ssm requires CUDA; skip smoke test on CPU for mamba/v2 backbones
+    if backbone in ("mamba", "v2") and cfg.device == "cpu":
+        print("[Check] Skipped (mamba_ssm requires CUDA; will verify on GPU at training start)")
+    else:
+        print("[Check] Forward pass...")
+        _model = build_model(backbone, cfg).to(cfg.device)
+        dummy  = torch.randn(2, cfg.total_in_channels, cfg.seq_len,
+                             cfg.spatial_h, cfg.spatial_w, device=cfg.device)
+        with torch.no_grad():
+            out = _model(dummy)
+        assert out["logits"].shape == (2, 3, cfg.spatial_h, cfg.spatial_w), \
+            f"Unexpected output shape: {out['logits'].shape}"
+        print(f"[Check] OK — logits {tuple(out['logits'].shape)}")
+        del _model, dummy, out
+
+    # -- Train --------------------------------------------------------------
+    trainer = Trainer(model, cfg, data["train_loader"], data["val_loader"])
+    trainer.train()
+
+    # -- Test evaluation ----------------------------------------------------
+    print("\n" + "=" * 70)
+    print(f"TEST SET EVALUATION  (lead={cfg.lead})")
+    print("=" * 70)
+    trainer.load_best()
+    test_m = trainer.evaluate(data["test_loader"])
+    for k, v in sorted(test_m.items()):
+        print(f"  {k}: {v:.6f}")
+
+
+if __name__ == "__main__":
+    main()

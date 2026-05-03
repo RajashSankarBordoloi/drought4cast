@@ -1,0 +1,38 @@
+# base.yaml — shared defaults for all experiments
+# Override any value in configs/experiments/*.yaml
+
+data:
+  npz_file: "preprocessed_data_seq_len_6.npz"   # relative to data/processed/
+  seq_len:  6
+  lead:     1
+  batch_size: 8
+  num_workers: 0
+  pin_memory: true
+
+model:
+  type: "pixel_lstm"       # pixel_lstm | convlstm
+  n_spatial_ch: 16         # 13 original + 3 one-hot drought-state history channels
+  n_telecon_ch: 10         # 6 telecon indices + 2 forecast-month sin/cos + 2 input-month sin/cos
+  n_classes: 3
+  hidden_dim: 256
+  num_layers: 2
+  dropout: 0.3
+
+training:
+  epochs: 100
+  lr: 1.0e-3
+  weight_decay: 1.0e-4
+  focal_gamma: 2.0         # focal loss gamma
+  use_class_weights: false # focal loss (gamma=2.0) handles imbalance; avoid double-correction
+  loss_type: "focal"       # "focal" | "combined" (focal + ordinal, for ABL-06)
+  ordinal_lambda: 0.5      # weight on ordinal term when loss_type=combined
+  use_month_weights: false # IceNet-style month-wise loss weighting (D5 ablation)
+  warmup_epochs: 5         # linear LR warm-up epochs
+  patience: 15             # early stopping patience
+  grad_clip: 1.0
+
+experiment:
+  name: "baseline"
+  seed: 42
+  log_every: 5             # log metrics every N epochs
+  save_best_metric: "val_hss"

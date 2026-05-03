@@ -1,0 +1,6 @@
+[Job] Started at Thu Apr 23 18:18:21 IST 2026
+[Job] Node:    node03.local
+[Job] Command: python multiseed_train.py --backbone v2_no_patch --lead 1 
+-----------------------------------------------
+-----------------------------------------------
+[Job] Finished at Thu Apr 23 18:18:59 IST 2026 (exit code: 2)

@@ -1,0 +1,5 @@
+usage: multiseed_train.py [-h] [--backbone {convgru,mamba,v2}]
+                          [--lead {1,2,3}] [--seeds SEEDS [SEEDS ...]]
+                          [--device DEVICE] [--no_amp] [--no_oversample]
+                          [--npz_path NPZ_PATH]
+multiseed_train.py: error: argument --backbone: invalid choice: 'v2_no_patch' (choose from 'convgru', 'mamba', 'v2')

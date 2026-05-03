@@ -1,0 +1,74 @@
+[Job] Started at Thu Apr 23 18:18:21 IST 2026
+[Job] Node:    node08.local
+[Job] Command: python train.py --backbone v2_no_patch --lead 2 
+-----------------------------------------------
+
+[Config] backbone=v2_no_patch  lead=2  seq_len=6  batch_size=8  device=cuda
+[Data] train=341  val=70  test=70
+[Data] WeightedRandomSampler  weight range: 1.13–3.00
+[Model] CRISPSTDroughtNet — 38,810 trainable params
+[Check] Forward pass...
+[Check] OK — logits (2, 3, 129, 135)
+
+======================================================================
+Training CRISP-ST-DroughtNet  |  device=cuda
+Loss: AsymFocal(γ=[0.5,2.0,2.5] w=[2.0,1.0,0.3]) + 1.5×Ordinal
+LR schedule: linear warmup (5 ep) → CosineWarmRestarts(T0=15)
+Checkpoint metric: val_HSS | patience=20
+======================================================================
+
+Ep 001 (73.2s) lr=1.08e-04  trn_loss=0.9694  val_loss=0.4840  val_hss=0.2241  val_crpss=-0.2583  val_f1_sev=0.2114  val_recall_sev=0.1823
+  -> Best saved  hss=0.2241  crpss=-0.2583  f1_sev=0.2114
+Ep 002 (69.1s) lr=1.56e-04  trn_loss=0.7576  val_loss=0.4666  val_hss=0.2404  val_crpss=-0.2166  val_f1_sev=0.2405  val_recall_sev=0.2303
+  -> Best saved  hss=0.2404  crpss=-0.2166  f1_sev=0.2405
+Ep 003 (69.1s) lr=2.04e-04  trn_loss=0.7566  val_loss=0.4679  val_hss=0.2467  val_crpss=-0.2318  val_f1_sev=0.2296  val_recall_sev=0.1914
+  -> Best saved  hss=0.2467  crpss=-0.2318  f1_sev=0.2296
+Ep 004 (70.8s) lr=2.52e-04  trn_loss=0.7436  val_loss=0.4427  val_hss=0.2110  val_crpss=-0.0820  val_f1_sev=0.2308  val_recall_sev=0.1873
+Ep 005 (69.2s) lr=3.00e-04  trn_loss=0.7312  val_loss=0.4401  val_hss=0.1972  val_crpss=-0.0954  val_f1_sev=0.2589  val_recall_sev=0.2516
+Ep 006 (69.1s) lr=2.97e-04  trn_loss=0.7544  val_loss=0.4389  val_hss=0.2459  val_crpss=-0.1058  val_f1_sev=0.2637  val_recall_sev=0.2616
+Ep 007 (69.1s) lr=2.87e-04  trn_loss=0.7010  val_loss=0.4409  val_hss=0.2454  val_crpss=-0.1120  val_f1_sev=0.2600  val_recall_sev=0.2598
+Ep 008 (69.1s) lr=2.71e-04  trn_loss=0.7508  val_loss=0.4461  val_hss=0.2333  val_crpss=-0.1460  val_f1_sev=0.2606  val_recall_sev=0.2793
+Ep 009 (69.1s) lr=2.51e-04  trn_loss=0.7031  val_loss=0.4351  val_hss=0.2389  val_crpss=-0.0939  val_f1_sev=0.2636  val_recall_sev=0.2717
+Ep 010 (69.1s) lr=2.25e-04  trn_loss=0.7270  val_loss=0.4294  val_hss=0.2316  val_crpss=-0.0567  val_f1_sev=0.2591  val_recall_sev=0.2517
+Ep 011 (69.2s) lr=1.97e-04  trn_loss=0.6854  val_loss=0.4230  val_hss=0.2390  val_crpss=-0.0161  val_f1_sev=0.2594  val_recall_sev=0.2343
+Ep 012 (69.1s) lr=1.66e-04  trn_loss=0.7182  val_loss=0.4239  val_hss=0.2505  val_crpss=-0.0219  val_f1_sev=0.2528  val_recall_sev=0.2223
+  -> Best saved  hss=0.2505  crpss=-0.0219  f1_sev=0.2528
+Ep 013 (69.1s) lr=1.35e-04  trn_loss=0.7136  val_loss=0.4302  val_hss=0.2446  val_crpss=-0.0629  val_f1_sev=0.2607  val_recall_sev=0.2489
+Ep 014 (69.1s) lr=1.04e-04  trn_loss=0.7086  val_loss=0.4211  val_hss=0.2320  val_crpss=-0.0074  val_f1_sev=0.2622  val_recall_sev=0.2466
+Ep 015 (69.1s) lr=7.58e-05  trn_loss=0.6972  val_loss=0.4192  val_hss=0.2333  val_crpss=0.0022  val_f1_sev=0.2613  val_recall_sev=0.2367
+Ep 016 (69.1s) lr=5.05e-05  trn_loss=0.6949  val_loss=0.4263  val_hss=0.2434  val_crpss=-0.0423  val_f1_sev=0.2538  val_recall_sev=0.2275
+Ep 017 (69.1s) lr=2.96e-05  trn_loss=0.6698  val_loss=0.4219  val_hss=0.2372  val_crpss=-0.0112  val_f1_sev=0.2568  val_recall_sev=0.2299
+Ep 018 (69.1s) lr=1.39e-05  trn_loss=0.6798  val_loss=0.4246  val_hss=0.2389  val_crpss=-0.0285  val_f1_sev=0.2590  val_recall_sev=0.2436
+Ep 019 (69.1s) lr=4.27e-06  trn_loss=0.6777  val_loss=0.4244  val_hss=0.2375  val_crpss=-0.0287  val_f1_sev=0.2582  val_recall_sev=0.2423
+Ep 020 (69.1s) lr=3.00e-04  trn_loss=0.6682  val_loss=0.4233  val_hss=0.2358  val_crpss=-0.0211  val_f1_sev=0.2589  val_recall_sev=0.2440
+Ep 021 (69.1s) lr=2.99e-04  trn_loss=0.6693  val_loss=0.4267  val_hss=0.2436  val_crpss=-0.0397  val_f1_sev=0.2569  val_recall_sev=0.2361
+Ep 022 (69.1s) lr=2.97e-04  trn_loss=0.6983  val_loss=0.4256  val_hss=0.2406  val_crpss=-0.0121  val_f1_sev=0.2581  val_recall_sev=0.2419
+Ep 023 (69.1s) lr=2.93e-04  trn_loss=0.6970  val_loss=0.4292  val_hss=0.2209  val_crpss=-0.0329  val_f1_sev=0.2578  val_recall_sev=0.2436
+Ep 024 (69.1s) lr=2.87e-04  trn_loss=0.6830  val_loss=0.4335  val_hss=0.2231  val_crpss=-0.0501  val_f1_sev=0.2536  val_recall_sev=0.2496
+Ep 025 (69.1s) lr=2.80e-04  trn_loss=0.6791  val_loss=0.4266  val_hss=0.2419  val_crpss=-0.0332  val_f1_sev=0.2536  val_recall_sev=0.2189
+Ep 026 (69.1s) lr=2.71e-04  trn_loss=0.6579  val_loss=0.4192  val_hss=0.2108  val_crpss=0.0391  val_f1_sev=0.2496  val_recall_sev=0.2285
+Ep 027 (69.1s) lr=2.62e-04  trn_loss=0.7003  val_loss=0.4231  val_hss=0.2364  val_crpss=-0.0077  val_f1_sev=0.2493  val_recall_sev=0.2221
+Ep 028 (69.1s) lr=2.51e-04  trn_loss=0.6648  val_loss=0.4265  val_hss=0.2279  val_crpss=-0.0272  val_f1_sev=0.2544  val_recall_sev=0.2527
+Ep 029 (69.1s) lr=2.38e-04  trn_loss=0.6463  val_loss=0.4325  val_hss=0.2442  val_crpss=-0.0632  val_f1_sev=0.2564  val_recall_sev=0.2643
+Ep 030 (69.2s) lr=2.25e-04  trn_loss=0.6630  val_loss=0.4242  val_hss=0.2422  val_crpss=-0.0128  val_f1_sev=0.2584  val_recall_sev=0.2421
+Ep 031 (69.1s) lr=2.11e-04  trn_loss=0.6891  val_loss=0.4339  val_hss=0.2407  val_crpss=-0.0632  val_f1_sev=0.2662  val_recall_sev=0.2722
+Ep 032 (69.1s) lr=1.97e-04  trn_loss=0.6765  val_loss=0.4270  val_hss=0.2157  val_crpss=0.0077  val_f1_sev=0.2563  val_recall_sev=0.2820
+
+Early stopping at epoch 32 (no improvement for 20 epochs)
+
+Training complete. Best val_HSS: 0.2505
+
+======================================================================
+TEST SET EVALUATION  (lead=2)
+======================================================================
+Loaded best model from epoch 12 (val_HSS=0.2505)
+  crpss: 0.071633
+  f1_sev: 0.291072
+  hss: 0.279669
+  loss_focal: 0.175649
+  loss_ordinal: 0.153052
+  loss_total: 0.405228
+  macro_f1: 0.493956
+  recall_sev: 0.240664
+-----------------------------------------------
+[Job] Finished at Thu Apr 23 18:56:35 IST 2026 (exit code: 0)

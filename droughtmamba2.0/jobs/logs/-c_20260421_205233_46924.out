@@ -1,0 +1,9 @@
+[Job] Started at Tue Apr 21 20:52:43 IST 2026
+[Job] Node:    node04.local
+[Job] Command: python -c $'\nimport sys; sys.path.insert(0, \'.\')\nimport torch\nfrom models.temporal_mamba import TemporalMambaBlock\n\nblock = TemporalMambaBlock(d_model=64, d_state=16, d_conv=4, expand=1, dropout=0.15).cuda()\nB, T, C, Hp, Wp = 2, 6, 64, 65, 68\nencoded = [torch.randn(B, C, Hp, Wp, device=\'cuda\') for _ in range(T)]\nz_attn, all_h = block(encoded)\nprint(f\'z_attn: {tuple(z_attn.shape)}\')  # expect (2, 64, 65, 68)\nprint(f\'all_h:  {len(all_h)} x {tuple(all_h[0].shape)}\')  # expect 6 x (2, 64, 65, 68)\nloss = z_attn.sum(); loss.backward()\nprint(\'Gradient: OK\')\n' 
+-----------------------------------------------
+z_attn: (2, 64, 65, 68)
+all_h:  6 x (2, 64, 65, 68)
+Gradient: OK
+-----------------------------------------------
+[Job] Finished at Tue Apr 21 20:53:58 IST 2026 (exit code: 0)
