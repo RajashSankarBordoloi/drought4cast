@@ -35,14 +35,30 @@ def build_model(backbone: str, cfg: CRISPConfig) -> nn.Module:
     if backbone == "v2_no_patch":
         cfg.use_patch_transformer = False
         return DroughtNetV2(cfg)
+    if backbone == "v3_temporal":
+        cfg.use_patch_transformer = False
+        cfg.use_two_stream = True
+        cfg.use_hilbert_spatial = False
+        return DroughtNetV2(cfg)
+    if backbone == "v3_spatial":
+        cfg.use_patch_transformer = False
+        cfg.use_two_stream = False
+        cfg.use_hilbert_spatial = True
+        return DroughtNetV2(cfg)
+    if backbone == "v3_full":
+        cfg.use_patch_transformer = False
+        cfg.use_two_stream = True
+        cfg.use_hilbert_spatial = True
+        return DroughtNetV2(cfg)
     return CRISPSTDroughtNet(cfg)
 
 
 def parse_args():
     p = argparse.ArgumentParser(description="Train droughtmamba2.0")
     p.add_argument("--backbone",    type=str,   default="convgru",
-                   choices=["convgru", "mamba", "v2", "v2_no_patch"],
-                   help="Temporal backbone: convgru, mamba, v2, v2_no_patch (ablation)")
+                   choices=["convgru", "mamba", "v2", "v2_no_patch",
+                            "v3_temporal", "v3_spatial", "v3_full"],
+                   help="Temporal backbone")
     p.add_argument("--lead",        type=int,   default=1, choices=[1, 2, 3],
                    help="Forecast lead time in months (default: 1)")
     p.add_argument("--batch_size",  type=int,   default=None)
@@ -88,8 +104,8 @@ def main():
     print(f"[Model] {model_name} — {n_params:,} trainable params")
 
     # -- Quick forward-pass smoke test --------------------------------------
-    # mamba_ssm requires CUDA; skip smoke test on CPU for mamba/v2 backbones
-    if backbone in ("mamba", "v2") and cfg.device == "cpu":
+    # mamba_ssm requires CUDA; skip smoke test on CPU for mamba/v2/v3 backbones
+    if backbone in ("mamba", "v2", "v3_temporal", "v3_spatial", "v3_full") and cfg.device == "cpu":
         print("[Check] Skipped (mamba_ssm requires CUDA; will verify on GPU at training start)")
     else:
         print("[Check] Forward pass...")

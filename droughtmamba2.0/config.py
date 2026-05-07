@@ -52,6 +52,9 @@ class CRISPConfig:
     enc_block1_dw_kernel: int = 1
     # Ablation: set False to skip PatchSpatialTransformer (temporal Mamba only)
     use_patch_transformer: bool = True
+    # v3 flags
+    use_two_stream: bool = False      # two-stream temporal Mamba with Kalman fusion
+    use_hilbert_spatial: bool = False # bidirectional Hilbert spatial Mamba
 
     # -- ConvGRU ------------------------------------------------------------
     convgru_hidden: int = 64

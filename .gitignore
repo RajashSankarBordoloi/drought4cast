@@ -10,6 +10,13 @@ data/
 # ── Experiments (checkpoints, logs, results) ─────────────────
 experiments/
 
+# ── droughtmamba2.0 runtime outputs ──────────────────────────
+droughtmamba2.0/checkpoints/
+droughtmamba2.0/logs/
+droughtmamba2.0/figures/
+droughtmamba2.0/jobs/logs/
+droughtmamba2.0/.gpu_run_*.sh
+
 # ── Python ───────────────────────────────────────────────────
 __pycache__/
 *.py[cod]

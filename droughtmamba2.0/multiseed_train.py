@@ -55,8 +55,13 @@ def run_one_seed(seed: int, cfg: CRISPConfig, backbone: str = "convgru") -> dict
     """
     seed_everything(seed)
 
-    cfg.checkpoint_dir = os.path.join("checkpoints", f"{backbone}_seed_{seed}")
-    cfg.log_dir        = os.path.join("logs",        f"{backbone}_seed_{seed}")
+    lead = cfg.lead
+    if lead > 1:
+        cfg.checkpoint_dir = os.path.join("checkpoints", f"{backbone}_lead{lead}_seed_{seed}")
+        cfg.log_dir        = os.path.join("logs",        f"{backbone}_lead{lead}_seed_{seed}")
+    else:
+        cfg.checkpoint_dir = os.path.join("checkpoints", f"{backbone}_seed_{seed}")
+        cfg.log_dir        = os.path.join("logs",        f"{backbone}_seed_{seed}")
 
     device = torch.device(cfg.device)
     data   = load_data(cfg)
@@ -184,7 +189,8 @@ def print_summary(agg: dict, elapsed_min: float):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--backbone", type=str, default="convgru",
-                        choices=["convgru", "mamba", "v2"],
+                        choices=["convgru", "mamba", "v2", "v2_no_patch",
+                                 "v3_temporal", "v3_spatial", "v3_full"],
                         help="Temporal backbone (default: convgru)")
     parser.add_argument("--lead",    type=int, default=1, choices=[1, 2, 3])
     parser.add_argument("--seeds",   type=int, nargs="+",

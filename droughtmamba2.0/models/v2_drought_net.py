@@ -54,6 +54,7 @@ from typing import Dict
 
 from models.encoder import DepthwiseSeparableBlock
 from models.temporal_mamba import TemporalMambaBlock
+from models.mamba_drought_net import SpatialMambaLayer, _MAMBA_AVAILABLE
 from config import CRISPConfig
 
 
@@ -166,6 +167,34 @@ class DroughtNetV2(nn.Module):
             dropout=0.15,
         )
 
+        # ── v3: two-stream temporal Mamba ────────────────────────────────────
+        self.use_two_stream = cfg.use_two_stream
+        if cfg.use_two_stream:
+            self.temporal_mamba_recent = TemporalMambaBlock(
+                d_model=cfg.enc_block1_out,
+                d_state=cfg.mamba_d_state,
+                d_conv=cfg.mamba_d_conv,
+                expand=1,
+                dropout=0.15,
+            )
+            # Kalman fusion weight: eps = exp(log_eps), init=1.0 (equal streams)
+            self.log_eps = nn.Parameter(torch.zeros(1))
+
+        # ── v3: bidirectional Hilbert spatial Mamba ───────────────────────────
+        self.use_hilbert_spatial = cfg.use_hilbert_spatial
+        if cfg.use_hilbert_spatial:
+            if not _MAMBA_AVAILABLE:
+                raise ImportError("mamba_ssm is required for use_hilbert_spatial=True")
+            self.spatial_mamba = SpatialMambaLayer(
+                d_model=cfg.enc_block1_out,  # 32
+                Hp=cfg.spatial_h,            # 129
+                Wp=cfg.spatial_w,            # 135
+                d_state=cfg.mamba_d_state,   # 16
+                d_conv=cfg.mamba_d_conv,     # 4
+                expand=2,
+                dropout=0.1,
+            )
+
         # ── Step 4: patch spatial Transformer (optional — ablation flag) ─────
         self.use_patch_transformer = cfg.use_patch_transformer
         if cfg.use_patch_transformer:
@@ -245,12 +274,21 @@ class DroughtNetV2(nn.Module):
         for t in range(T):
             encoded.append(self.feat_proj(x[:, :, t, :, :]))   # (B, 32, H, W)
 
-        # Step 2: per-pixel temporal Mamba
-        # Internally reshapes to (B×H×W, T, 32) — zero spatial mixing
-        z_attn, _ = self.temporal_mamba(encoded)                # (B, 32, H, W)
+        # Step 2: per-pixel temporal Mamba (single-stream or two-stream)
+        if self.use_two_stream:
+            z_long,   _ = self.temporal_mamba(encoded)          # all T=6 → H_l
+            z_recent, _ = self.temporal_mamba_recent(encoded[-3:])  # last 3 → H_r
+            eps = torch.exp(self.log_eps)
+            z_attn = (z_recent + eps * z_long) / (1 + eps)     # Kalman fusion
+        else:
+            z_attn, _ = self.temporal_mamba(encoded)            # (B, 32, H, W)
 
         # Step 3: local spatial refinement with residual
         spatial_local = z_attn + self.local_refine(z_attn)     # (B, 32, H, W)
+
+        # v3 optional: bidirectional Hilbert spatial Mamba (applied after local_refine)
+        if self.use_hilbert_spatial:
+            spatial_local = self.spatial_mamba(spatial_local)   # (B, 32, H, W)
 
         # Step 4: patch spatial Transformer (skipped when use_patch_transformer=False)
         h_pixel = self.pixel_proj(spatial_local)               # (B, 64, H, W)
