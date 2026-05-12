@@ -153,8 +153,9 @@ class DroughtNetV2(nn.Module):
             groups_norm=cfg.enc_groups,    # 8  (GroupNorm(8, 32) = 4ch/group)
             dropout=0.1,
             se_reduction=4,
-            dw_kernel=3,                   # confirmed better than 1×1
+            dw_kernel=cfg.enc_block1_dw_kernel,  # EXP-04: 3 (default) vs 1 ablation
         )
+        self.use_persist_proj = cfg.use_persist_proj  # EXP-01 ablation flag
 
         # ── Step 2: per-pixel temporal Mamba at full resolution ───────────────
         # expand=1: d_inner = 32×1 = 32. T=6 is short; no benefit from expand=2.
@@ -301,8 +302,13 @@ class DroughtNetV2(nn.Module):
             h = h_pixel                                        # (B, 64, H, W)
 
         # Persistence: last-timestep ch 13-16 (one-hot×3 + SMP)
-        persist = x[:, 13:17, -1, :, :]                        # (B, 4, H, W)
-        persist = self.persist_proj(persist)                    # (B, 32, H, W)
+        # EXP-01: zeroing persist tests whether the encoder has real predictive signal
+        #   or just memorises the persist branch for lead=1.
+        if self.use_persist_proj:
+            persist = self.persist_proj(x[:, 13:17, -1, :, :])  # (B, 32, H, W)
+        else:
+            persist = torch.zeros(x.shape[0], 32, x.shape[-2], x.shape[-1],
+                                  device=x.device, dtype=x.dtype)
 
         # Fuse: cat h (64) + persist (32) → 96ch → 32ch via 3×3 conv
         h_fused = self.fuse_conv(torch.cat([h, persist], dim=1))  # (B, 32, H, W)

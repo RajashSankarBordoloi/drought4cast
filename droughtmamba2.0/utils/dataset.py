@@ -145,6 +145,8 @@ class DroughtDataset(Dataset):
         self.noise_std      = cfg.aug_noise_std
         self.ch_drop_prob   = cfg.aug_channel_drop_prob
         self.n_dynamic      = cfg.in_channels   # 26 — only these get augmented
+        self.use_drought_hist = cfg.use_drought_hist  # EXP-02: zero ch 13-16
+        self.hflip_aug        = cfg.hflip_aug         # EXP-05: horizontal flip
 
     def __len__(self) -> int:
         return len(self.valid_t)
@@ -223,7 +225,19 @@ class DroughtDataset(Dataset):
         # ── 9. Reshape to (C, T, H, W) for model ────────────────────────────
         x_out = x_combined.transpose(1, 0, 2, 3)               # (31, sl, H, W)
 
-        # ── 10. Training augmentation ────────────────────────────────────────
+        # ── 10. Target: drought class mapped to grid ─────────────────────────
+        # y_class values: 0=SEV, 1=MOD, 2=ND, -1=ocean/invalid (from NPZ)
+        # Ocean pixels (not in vr,vc) stay -1; invalid land pixels also -1.
+        # Shape: (H, W) int64 — loss uses ignore_index=-1 to exclude both.
+        y_cls_land = self.y_class[t + lead]                     # (N_pix,) int8
+        y_cls_grid = np.full((H, W), -1, dtype=np.int64)
+        y_cls_grid[vr, vc] = y_cls_land.astype(np.int64)
+
+        # ── 11. Ablation: zero drought-history channels (EXP-02) ─────────────
+        if not self.use_drought_hist:
+            x_out[13:17] = 0.0
+
+        # ── 12. Training augmentation ─────────────────────────────────────────
         if self.training:
             # Gaussian noise only on z-scored spatial channels (0-8).
             # Channels 9-12 are sin/cos wind direction (raw [-1,1], not z-scored)
@@ -239,14 +253,12 @@ class DroughtDataset(Dataset):
             for c in range(9):
                 if np.random.random() < self.ch_drop_prob:
                     x_out[c] = 0.0
-
-        # ── 11. Target: drought class mapped to grid ─────────────────────────
-        # y_class values: 0=SEV, 1=MOD, 2=ND, -1=ocean/invalid (from NPZ)
-        # Ocean pixels (not in vr,vc) stay -1; invalid land pixels also -1.
-        # Shape: (H, W) int64 — loss uses ignore_index=-1 to exclude both.
-        y_cls_land = self.y_class[t + lead]                     # (N_pix,) int8
-        y_cls_grid = np.full((H, W), -1, dtype=np.int64)
-        y_cls_grid[vr, vc] = y_cls_land.astype(np.int64)
+            # EXP-05: horizontal flip — flip feature channels 0-26 along W.
+            # Coord channels 27-30 are kept fixed (they encode the true grid position).
+            # y is also flipped so features and target stay spatially aligned.
+            if self.hflip_aug and np.random.random() < 0.5:
+                x_out[:27]  = x_out[:27, :, :, ::-1].copy()
+                y_cls_grid  = y_cls_grid[:, ::-1].copy()
 
         return torch.from_numpy(x_out), torch.from_numpy(y_cls_grid)
 

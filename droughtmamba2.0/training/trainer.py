@@ -71,11 +71,19 @@ class Trainer:
         os.makedirs(cfg.log_dir,        exist_ok=True)
         self.log_path = os.path.join(cfg.log_dir, "train_log.jsonl")
 
-    @staticmethod
-    def _checkpoint_score(metrics: Dict[str, float]) -> float:
-        """Primary checkpoint metric: HSS (NaN → -1 so first valid epoch always saves)."""
-        v = metrics.get("hss", float("nan"))
-        return v if v == v else -1.0
+    def _checkpoint_score(self, metrics: Dict[str, float]) -> float:
+        """Primary checkpoint metric.
+        Default: HSS only.
+        EXP-06 (--composite_ckpt): 0.5*hss + 0.5*f1_sev — better proxy for AUC@0.20.
+        NaN → -1 so first valid epoch always saves.
+        """
+        hss = metrics.get("hss", float("nan"))
+        if self.cfg.composite_ckpt:
+            f1s = metrics.get("f1_sev", float("nan"))
+            if hss != hss or f1s != f1s:
+                return -1.0
+            return 0.5 * hss + 0.5 * f1s
+        return hss if hss == hss else -1.0
 
     # -- One epoch ----------------------------------------------------------
 

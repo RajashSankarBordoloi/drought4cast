@@ -66,10 +66,24 @@ def parse_args():
     p.add_argument("--lr",          type=float, default=None)
     p.add_argument("--seed",        type=int,   default=42)
     p.add_argument("--device",      type=str,   default=None)
-    p.add_argument("--no_amp",      action="store_true")
+    p.add_argument("--no_amp",        action="store_true")
     p.add_argument("--no_oversample", action="store_true")
-    p.add_argument("--npz_path",    type=str,   default=None,
+    p.add_argument("--npz_path",      type=str,   default=None,
                    help="Override cfg.npz_path")
+    p.add_argument("--exp_tag",       type=str,   default=None,
+                   help="Experiment tag — sets checkpoint_dir=checkpoints/<tag> "
+                        "and log_dir=logs/<tag>. Keeps exp outputs isolated.")
+    # Ablation flags (EXP-01 through EXP-06)
+    p.add_argument("--no_persist_proj",  action="store_true",
+                   help="EXP-01: zero persist_proj branch (tests encoder signal)")
+    p.add_argument("--no_drought_hist",  action="store_true",
+                   help="EXP-02: zero drought-history channels 13-16")
+    p.add_argument("--feat_proj_kernel", type=int, default=None,
+                   help="EXP-04: override feat_proj dw_kernel (default=3; try 1)")
+    p.add_argument("--hflip_aug",        action="store_true",
+                   help="EXP-05: enable horizontal flip augmentation (train only)")
+    p.add_argument("--composite_ckpt",   action="store_true",
+                   help="EXP-06: checkpoint on 0.5*hss + 0.5*f1_sev instead of hss")
     return p.parse_args()
 
 
@@ -85,7 +99,15 @@ def main():
     if args.device:      cfg.device      = args.device
     if args.no_amp:      cfg.use_amp     = False
     if args.no_oversample: cfg.oversample_drought = False
-    if args.npz_path:    cfg.npz_path    = args.npz_path
+    if args.npz_path:         cfg.npz_path          = args.npz_path
+    if args.exp_tag:
+        cfg.checkpoint_dir = os.path.join("checkpoints", args.exp_tag)
+        cfg.log_dir        = os.path.join("logs",        args.exp_tag)
+    if args.no_persist_proj:  cfg.use_persist_proj  = False
+    if args.no_drought_hist:  cfg.use_drought_hist  = False
+    if args.feat_proj_kernel: cfg.enc_block1_dw_kernel = args.feat_proj_kernel
+    if args.hflip_aug:        cfg.hflip_aug         = True
+    if args.composite_ckpt:   cfg.composite_ckpt    = True
 
     cfg.seed = args.seed
     seed_everything(cfg.seed)

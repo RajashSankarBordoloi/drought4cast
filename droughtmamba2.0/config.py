@@ -47,11 +47,15 @@ class CRISPConfig:
     enc_block1_out: int = 32
     enc_block2_out: int = 64
     enc_groups: int = 8
-    # 1 = no spatial mixing in block1 (Stage 1 ablation: prevents SEV hotspot blurring)
-    # 3 = original 3×3 depthwise (restore to compare)
-    enc_block1_dw_kernel: int = 1
+    # 3 = default (confirmed better than 1×1 in v2 ablation)
+    # 1 = EXP-04: re-test whether 3×3 smears SEV hotspots at feat_proj stage
+    enc_block1_dw_kernel: int = 3
     # Ablation: set False to skip PatchSpatialTransformer (temporal Mamba only)
     use_patch_transformer: bool = True
+    # EXP-01: set False to zero persist_proj output (tests if encoder has real signal)
+    use_persist_proj: bool = True
+    # EXP-02: set False to zero drought-history channels 13-16 (meteorology-only test)
+    use_drought_hist: bool = True
     # v3 flags
     use_two_stream: bool = False      # two-stream temporal Mamba with Kalman fusion
     use_hilbert_spatial: bool = False # bidirectional Hilbert spatial Mamba
@@ -99,6 +103,8 @@ class CRISPConfig:
     aug_channel_drop_prob: float = 0.1  # prob of zeroing a spatial channel
     oversample_drought: bool = True     # WeightedRandomSampler for drought months
     drought_oversample_factor: float = 3.0
+    # EXP-05: horizontal flip augmentation (flip W axis, train only)
+    hflip_aug: bool = False
 
     # -- Training -----------------------------------------------------------
     batch_size: int = 8
@@ -122,3 +128,5 @@ class CRISPConfig:
     use_amp: bool = True
     checkpoint_dir: str = "checkpoints"
     log_dir: str = "logs"
+    # EXP-06: composite checkpoint metric (0.5*hss + 0.5*f1_sev instead of hss only)
+    composite_ckpt: bool = False
