@@ -22,7 +22,11 @@ fi
 # Detect mode
 if grep -q "MULTI-SEED SUMMARY" "$LOG_FILE"; then
     MODE="multiseed"
+elif grep -q "MultiTask Training" "$LOG_FILE"; then
+    MODE="multitask"
 elif grep -q "TEST SET EVALUATION" "$LOG_FILE"; then
+    MODE="single"
+elif grep -q "\[Test evaluation\]" "$LOG_FILE"; then
     MODE="single"
 elif grep -qiE "error|traceback|exception" "$LOG_FILE"; then
     MODE="failed"
@@ -66,6 +70,44 @@ CRPSS:      <code>${CAL_CRPSS:-n/a}</code>
 <b>Baselines</b>
 DroughtMamba 31ch:  HSS=0.415±0.005  CRPSS=0.391
 PixelGRU (d4cast):  HSS=0.420±0.018  CRPSS=0.416"
+
+# ── Multi-task single run ─────────────────────────────────────────────────────
+elif [[ "$MODE" == "multitask" ]]; then
+    BEST_MEAN_HSS=$(grep "Best saved" "$LOG_FILE" | grep -oP '(?:mean_)?hss=\K[0-9.]+' | sort -n | tail -1)
+    BEST_EP=$(grep "Best saved" "$LOG_FILE" | tail -1 | grep -oP 'Ep \K[0-9]+' 2>/dev/null || echo "?")
+
+    # Parse test evaluation block
+    TEST_BLOCK=$(sed -n '/\[Test evaluation\]/,$ p' "$LOG_FILE")
+    L1_HSS=$(echo   "$TEST_BLOCK" | grep "Lead 1:" | grep -oP 'hss=\K[-0-9.]+')
+    L1_CRPSS=$(echo "$TEST_BLOCK" | grep "Lead 1:" | grep -oP 'crpss=\K[-0-9.]+')
+    L1_F1=$(echo    "$TEST_BLOCK" | grep "Lead 1:" | grep -oP 'f1_sev=\K[-0-9.]+')
+    L1_REC=$(echo   "$TEST_BLOCK" | grep "Lead 1:" | grep -oP 'recall_sev=\K[-0-9.]+')
+    L2_HSS=$(echo   "$TEST_BLOCK" | grep "Lead 2:" | grep -oP 'hss=\K[-0-9.]+')
+    L2_CRPSS=$(echo "$TEST_BLOCK" | grep "Lead 2:" | grep -oP 'crpss=\K[-0-9.]+')
+    L2_F1=$(echo    "$TEST_BLOCK" | grep "Lead 2:" | grep -oP 'f1_sev=\K[-0-9.]+')
+    L3_HSS=$(echo   "$TEST_BLOCK" | grep "Lead 3:" | grep -oP 'hss=\K[-0-9.]+')
+    L3_CRPSS=$(echo "$TEST_BLOCK" | grep "Lead 3:" | grep -oP 'crpss=\K[-0-9.]+')
+    L3_F1=$(echo    "$TEST_BLOCK" | grep "Lead 3:" | grep -oP 'f1_sev=\K[-0-9.]+')
+    MEAN_HSS=$(echo  "$TEST_BLOCK" | grep "Mean HSS:"  | grep -oP 'Mean HSS:\s*\K[-0-9.]+')
+    MEAN_CRPSS=$(echo "$TEST_BLOCK" | grep "Mean CRPSS:" | grep -oP 'Mean CRPSS:\s*\K[-0-9.]+')
+
+    # Final Kendall log_vars (shows how weights settled)
+    FINAL_LOGVARS=$(grep "^Ep " "$LOG_FILE" | tail -1 | grep -oP 'log_vars=\K\[.*?\]')
+
+    MODEL_NAME=$(grep "\[Model\]" "$LOG_FILE" | head -1 | grep -oP '\[Model\] \K\S+' || echo "MultiTask")
+    MSG="✅ <b>${MODEL_NAME} — COMPLETE</b>
+Job: ${JOB_ID}
+
+<b>Test set (raw, best ckpt ep ${BEST_EP:-?})</b>
+<pre>Lead  HSS     CRPSS    f1_sev
+ 1    ${L1_HSS:-n/a}   ${L1_CRPSS:-n/a}   ${L1_F1:-n/a}
+ 2    ${L2_HSS:-n/a}   ${L2_CRPSS:-n/a}   ${L2_F1:-n/a}
+ 3    ${L3_HSS:-n/a}   ${L3_CRPSS:-n/a}   ${L3_F1:-n/a}</pre>
+Mean HSS: <code>${MEAN_HSS:-n/a}</code>   Mean CRPSS: <code>${MEAN_CRPSS:-n/a}</code>
+Kendall log_vars: <code>${FINAL_LOGVARS:-n/a}</code>
+
+<b>Baselines (v3_temporal, lead=1)</b>
+HSS=0.4488±0.003  CRPSS=0.3697±0.013  (5-seed cal)"
 
 # ── Single seed ───────────────────────────────────────────────────────────────
 elif [[ "$MODE" == "single" ]]; then

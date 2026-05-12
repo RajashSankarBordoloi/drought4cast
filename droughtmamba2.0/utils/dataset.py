@@ -133,6 +133,10 @@ class DroughtDataset(Dataset):
             and t + self.lead < split_end      # target stays in this split
         ], dtype=np.int64)
 
+        # Stored for subclass use (e.g. multi-task valid_t recomputation)
+        self._split_end      = split_end
+        self._split_idx_all  = split_idx.copy()
+
         # Static coordinate channels (4, H, W) — same for every sample
         self.coords = build_coord_channels(cfg)  # (4, H, W)
 
@@ -302,6 +306,259 @@ def load_data(cfg: CRISPConfig) -> Dict:
         train_loader = DataLoader(
             train_ds, batch_size=cfg.batch_size, shuffle=True, **kw
         )
+
+    val_loader  = DataLoader(val_ds,  batch_size=cfg.batch_size, shuffle=False, **kw)
+    test_loader = DataLoader(test_ds, batch_size=cfg.batch_size, shuffle=False, **kw)
+
+    return {
+        "train_loader": train_loader,
+        "val_loader":   val_loader,
+        "test_loader":  test_loader,
+        "mask":         mask,
+        "idx_train":    data["train_idx"],
+        "idx_val":      data["val_idx"],
+        "idx_test":     data["test_idx"],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Physics-feature dataset (extended TC lookback + derived scalar channels)
+# ---------------------------------------------------------------------------
+
+class PhysicsDroughtDataset(DroughtDataset):
+    """
+    Extends DroughtDataset with 18 physics-engineered scalar channels:
+
+    Extended TC lookback (12 channels):
+      El-Niño and IOD at t−6, t−7, t−8, t−9, t−10, t−11
+      These months are OUTSIDE the standard 6-month input window and carry
+      ENSO/IOD precursor signal 6–12 months before the drought target.
+
+    PDO extended lags (3 channels):
+      PDO at t−9, t−10, t−11 (PDO modulates ENSO amplitude over India on decadal scale)
+
+    Derived trend features (3 channels):
+      iod_trend    : IOD[t] − IOD[t−5]  (monotonic IOD rise → positive phase onset)
+      oni_3m_mean  : mean(ONI[t−2 : t+1])  (El Niño strength last 3 months)
+      oni_accum_pos: sum(max(ONI, 0) for t−11:t+1) / 12  (El Niño duration, capped)
+
+    All 18 scalars are z-scored using training-set statistics computed at construction
+    time and broadcast as constant channels to the full spatial grid for all seq_len
+    timesteps. Appended after the existing 31 channels → total_in_channels = 49.
+
+    Usage: set cfg.total_in_channels = 49 before building DroughtNetV2.
+    """
+
+    N_PHYSICS = 18   # must match the 18 channels described above
+
+    def __init__(self, npz_path: str, cfg: CRISPConfig, split: str):
+        super().__init__(npz_path, cfg, split)
+        # Need t >= 12 so that t-11 is a valid non-negative index (t-12 is stop in reverse slice)
+        self.valid_t = np.array([t for t in self.valid_t if t >= 12], dtype=np.int64)
+        # Pre-compute normalisation stats from train split only (no leakage)
+        self._fit_physics_stats(npz_path)
+
+    def _fit_physics_stats(self, npz_path: str):
+        """Compute mean/std of all 18 physics features over train timesteps."""
+        data = np.load(npz_path, allow_pickle=False)
+        train_idx = data["train_idx"]
+        tc = data["X_telecon"].astype(np.float32)           # (492, 6) — already z-scored
+        xs = data["X_spatial"].astype(np.float32)           # (492, 13, N_pix)
+        xs[:, :9, :] = np.clip(xs[:, :9, :], -6.0, 6.0)
+
+        feats = []
+        for t in train_idx:
+            if t < 12:
+                continue
+            feats.append(self._compute_physics(t, tc, xs))
+        feats = np.stack(feats, axis=0)                     # (n_train, 18)
+        self._phys_mean = feats.mean(axis=0).astype(np.float32)
+        self._phys_std  = feats.std(axis=0).astype(np.float32)
+        self._phys_std  = np.where(self._phys_std < 1e-6, 1.0, self._phys_std)
+
+        # Cache the full TC and spatial arrays for __getitem__
+        self._tc_full = tc
+        self._xs_full = xs
+
+    @staticmethod
+    def _compute_physics(t: int, tc: np.ndarray, xs: np.ndarray) -> np.ndarray:
+        """Compute the 18-d physics feature vector for timestep t."""
+        # tc[:, 0] = El-Nino (ONI), tc[:, 1] = IOD, tc[:, 2] = PDO
+        oni = tc[:, 0]; iod = tc[:, 1]; pdo = tc[:, 2]
+
+        # Extended TC lags: El-Nino and IOD at t-6 to t-11 (12 values)
+        # Slice t-6 : t-12 : -1 → indices [t-6, t-7, t-8, t-9, t-10, t-11] (6 each)
+        ext_oni = tc[t - 6 : t - 12 : -1, 0]
+        ext_iod = tc[t - 6 : t - 12 : -1, 1]
+        # PDO at t-9, t-10, t-11 (3 values)
+        ext_pdo = tc[[t - 9, t - 10, t - 11], 2]
+
+        # Derived features (3)
+        iod_trend     = float(iod[t] - iod[t - 5])
+        oni_3m_mean   = float(oni[max(t - 2, 0) : t + 1].mean())
+        oni_accum_pos = float(np.maximum(oni[t - 11 : t + 1], 0.0).sum() / 12.0)
+
+        return np.concatenate([ext_oni, ext_iod, ext_pdo,
+                               [iod_trend, oni_3m_mean, oni_accum_pos]]).astype(np.float32)
+
+    def __getitem__(self, i: int):
+        x_base, y = super().__getitem__(i)          # (31, T, H, W), (H, W)
+
+        t = int(self.valid_t[i])
+        phys = self._compute_physics(t, self._tc_full, self._xs_full)  # (18,)
+        phys = (phys - self._phys_mean) / self._phys_std               # z-score
+
+        # Broadcast to (18, T, H, W) and concatenate
+        T, H, W = x_base.shape[1], x_base.shape[2], x_base.shape[3]
+        phys_ch = torch.from_numpy(phys).float()                        # (18,)
+        phys_ch = phys_ch[:, None, None, None].expand(18, T, H, W)     # (18, T, H, W)
+
+        return torch.cat([x_base, phys_ch], dim=0), y                  # (49, T, H, W)
+
+
+def load_physics_data(cfg: CRISPConfig) -> dict:
+    """Load PhysicsDroughtDataset train/val/test loaders. cfg.total_in_channels must be 49."""
+    npz_path = cfg.npz_path
+    if not os.path.isabs(npz_path):
+        base = os.path.dirname(os.path.abspath(__file__))
+        npz_path = os.path.normpath(os.path.join(base, "..", npz_path))
+    if not os.path.exists(npz_path):
+        raise FileNotFoundError(f"NPZ not found: {npz_path}")
+
+    train_ds = PhysicsDroughtDataset(npz_path, cfg, "train")
+    val_ds   = PhysicsDroughtDataset(npz_path, cfg, "val")
+    test_ds  = PhysicsDroughtDataset(npz_path, cfg, "test")
+    print(f"[PhysicsData] train={len(train_ds)}  val={len(val_ds)}  test={len(test_ds)}")
+
+    data = np.load(npz_path, allow_pickle=False)
+    mask = torch.from_numpy(data["mask_refined"].astype(bool))
+
+    kw = dict(num_workers=cfg.num_workers, pin_memory=cfg.pin_memory, drop_last=False)
+
+    if cfg.oversample_drought:
+        smp_at_target = np.stack([
+            train_ds.SMP[int(t) + cfg.lead] for t in train_ds.valid_t
+        ], axis=0)
+        sample_weights = compute_sample_weights(
+            smp_at_target, factor=cfg.drought_oversample_factor, drought_threshold=0.3)
+        sampler = WeightedRandomSampler(
+            weights=torch.from_numpy(sample_weights).double(),
+            num_samples=len(train_ds), replacement=True)
+        train_loader = DataLoader(train_ds, batch_size=cfg.batch_size, sampler=sampler, **kw)
+        w = sample_weights
+        print(f"[PhysicsData] WeightedRandomSampler  weight range: {w.min():.2f}–{w.max():.2f}")
+    else:
+        train_loader = DataLoader(train_ds, batch_size=cfg.batch_size, shuffle=True, **kw)
+
+    val_loader  = DataLoader(val_ds,  batch_size=cfg.batch_size, shuffle=False, **kw)
+    test_loader = DataLoader(test_ds, batch_size=cfg.batch_size, shuffle=False, **kw)
+
+    return {
+        "train_loader": train_loader,
+        "val_loader":   val_loader,
+        "test_loader":  test_loader,
+        "mask":         mask,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Multi-task dataset (leads 1/2/3 simultaneously)
+# ---------------------------------------------------------------------------
+
+class MultiTaskDroughtDataset(DroughtDataset):
+    """
+    Multi-task variant: returns (x, x_tc12, y_lead1, y_lead2, y_lead3).
+
+    x uses lead=1 forecast-month encoding (channels 23-24) as the shared input.
+    x_tc12: (6, 12) — 6 TC channels × 12 timesteps covering t-11 … t,
+            used by the V5 climate memory stream to capture ENSO/IOD precursors.
+    All three lead targets must fall within the current split — valid_t is
+    therefore smaller than in the single-task case.
+    """
+
+    def __init__(self, npz_path: str, cfg: CRISPConfig, split: str):
+        super().__init__(npz_path, cfg, split)
+        # Always encode forecast-month for lead=1 in the shared x
+        self.lead = 1
+        # Tighten valid_t: t+3 must exist within split; t>=11 for 12-month TC window
+        self.valid_t = np.array([
+            int(t) for t in self._split_idx_all
+            if t >= 11
+            and t + 3 <= self.T - 1
+            and t + 3 < self._split_end
+        ], dtype=np.int64)
+
+    def _target_grid(self, t: int, lead: int) -> torch.Tensor:
+        y_land = self.y_class[t + lead]                         # (N_pix,) int8
+        y_grid = np.full((self.H, self.W), -1, dtype=np.int64)
+        y_grid[self.valid_r, self.valid_c] = y_land.astype(np.int64)
+        return torch.from_numpy(y_grid)
+
+    def __getitem__(self, i: int) -> Tuple[torch.Tensor, torch.Tensor,
+                                           torch.Tensor, torch.Tensor,
+                                           torch.Tensor]:
+        x, y1 = super().__getitem__(i)          # y1 = target at t+1
+        t = int(self.valid_t[i])
+        y2 = self._target_grid(t, 2)
+        y3 = self._target_grid(t, 3)
+        # 12-month TC context: X_telecon[t-11 … t] transposed to (6 channels, 12 steps)
+        x_tc12 = torch.from_numpy(
+            self.X_telecon[t - 11 : t + 1].T.copy()            # (6, 12) float32
+        )
+        return x, x_tc12, y1, y2, y3
+
+
+def load_multitask_data(cfg: CRISPConfig) -> Dict:
+    """
+    Load multi-task dataset returning targets for leads 1/2/3 simultaneously.
+    Oversampling uses lead=1 target SMP (consistent with single-task baseline).
+    """
+    npz_path = cfg.npz_path
+    if not os.path.isabs(npz_path):
+        base = os.path.dirname(os.path.abspath(__file__))
+        npz_path = os.path.normpath(os.path.join(base, "..", npz_path))
+
+    if not os.path.exists(npz_path):
+        raise FileNotFoundError(
+            f"drought4cast NPZ not found at: {npz_path}\n"
+            "Set cfg.npz_path to the correct absolute or relative path."
+        )
+
+    # Force lead=1 so shared x gets the lead=1 forecast-month encoding
+    orig_lead, cfg.lead = cfg.lead, 1
+    train_ds = MultiTaskDroughtDataset(npz_path, cfg, "train")
+    val_ds   = MultiTaskDroughtDataset(npz_path, cfg, "val")
+    test_ds  = MultiTaskDroughtDataset(npz_path, cfg, "test")
+    cfg.lead = orig_lead
+
+    print(f"[MultiTask Data] train={len(train_ds)}  val={len(val_ds)}  test={len(test_ds)}")
+
+    kw  = dict(num_workers=cfg.num_workers, pin_memory=cfg.pin_memory, drop_last=False)
+    data = np.load(npz_path, allow_pickle=False)
+    mask = torch.from_numpy(data["mask_refined"].astype(bool))
+
+    if cfg.oversample_drought:
+        smp_at_target = np.stack([
+            train_ds.SMP[int(t) + 1]           # always lead=1 for sampler weights
+            for t in train_ds.valid_t
+        ], axis=0)
+        sample_weights = compute_sample_weights(
+            smp_at_target,
+            factor=cfg.drought_oversample_factor,
+            drought_threshold=0.3,
+        )
+        sampler = WeightedRandomSampler(
+            weights=torch.from_numpy(sample_weights).double(),
+            num_samples=len(train_ds),
+            replacement=True,
+        )
+        train_loader = DataLoader(train_ds, batch_size=cfg.batch_size,
+                                  sampler=sampler, **kw)
+        wmin, wmax = sample_weights.min(), sample_weights.max()
+        print(f"[MultiTask Data] WeightedRandomSampler weight range: {wmin:.2f}–{wmax:.2f}")
+    else:
+        train_loader = DataLoader(train_ds, batch_size=cfg.batch_size,
+                                  shuffle=True, **kw)
 
     val_loader  = DataLoader(val_ds,  batch_size=cfg.batch_size, shuffle=False, **kw)
     test_loader = DataLoader(test_ds, batch_size=cfg.batch_size, shuffle=False, **kw)

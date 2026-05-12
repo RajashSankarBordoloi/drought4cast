@@ -53,7 +53,7 @@ cat > "${JOB_SCRIPT}" << HEADER
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=32G
-#SBATCH --time=7-00:00:00
+#SBATCH --time=1-00:00:00
 #SBATCH --job-name=dm2_${SCRIPT}
 #SBATCH --output=${LOG_PREFIX}_%j.out
 #SBATCH --error=${LOG_PREFIX}_%j.err

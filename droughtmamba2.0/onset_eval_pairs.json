@@ -1,0 +1,104 @@
+[
+  {
+    "t_idx": 421,
+    "t_month": 201607,
+    "input_window": [
+      201602,
+      201603,
+      201604,
+      201605,
+      201606,
+      201607
+    ],
+    "max_sev_input": 3.98,
+    "lead": 3,
+    "target_idx": 424,
+    "target_month": 201610,
+    "target_sev": 8.93
+  },
+  {
+    "t_idx": 445,
+    "t_month": 201807,
+    "input_window": [
+      201802,
+      201803,
+      201804,
+      201805,
+      201806,
+      201807
+    ],
+    "max_sev_input": 4.63,
+    "lead": 3,
+    "target_idx": 448,
+    "target_month": 201810,
+    "target_sev": 9.92
+  },
+  {
+    "t_idx": 446,
+    "t_month": 201808,
+    "input_window": [
+      201803,
+      201804,
+      201805,
+      201806,
+      201807,
+      201808
+    ],
+    "max_sev_input": 4.63,
+    "lead": 2,
+    "target_idx": 448,
+    "target_month": 201810,
+    "target_sev": 9.92
+  },
+  {
+    "t_idx": 446,
+    "t_month": 201808,
+    "input_window": [
+      201803,
+      201804,
+      201805,
+      201806,
+      201807,
+      201808
+    ],
+    "max_sev_input": 4.63,
+    "lead": 3,
+    "target_idx": 449,
+    "target_month": 201811,
+    "target_sev": 14.06
+  },
+  {
+    "t_idx": 447,
+    "t_month": 201809,
+    "input_window": [
+      201804,
+      201805,
+      201806,
+      201807,
+      201808,
+      201809
+    ],
+    "max_sev_input": 4.63,
+    "lead": 1,
+    "target_idx": 448,
+    "target_month": 201810,
+    "target_sev": 9.92
+  },
+  {
+    "t_idx": 447,
+    "t_month": 201809,
+    "input_window": [
+      201804,
+      201805,
+      201806,
+      201807,
+      201808,
+      201809
+    ],
+    "max_sev_input": 4.63,
+    "lead": 2,
+    "target_idx": 449,
+    "target_month": 201811,
+    "target_sev": 14.06
+  }
+]

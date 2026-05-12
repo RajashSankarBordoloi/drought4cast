@@ -1,0 +1,191 @@
+[
+  {
+    "t_idx": 419,
+    "t_month": 201605,
+    "lead": 1,
+    "target_idx": 420,
+    "target_month": 201606,
+    "target_sev": 0.6465952717720751,
+    "max_sev_input": 4.243281471004243
+  },
+  {
+    "t_idx": 418,
+    "t_month": 201604,
+    "lead": 2,
+    "target_idx": 420,
+    "target_month": 201606,
+    "target_sev": 0.6465952717720751,
+    "max_sev_input": 4.243281471004243
+  },
+  {
+    "t_idx": 420,
+    "t_month": 201606,
+    "lead": 1,
+    "target_idx": 421,
+    "target_month": 201607,
+    "target_sev": 0.6668013740149525,
+    "max_sev_input": 4.243281471004243
+  },
+  {
+    "t_idx": 419,
+    "t_month": 201605,
+    "lead": 2,
+    "target_idx": 421,
+    "target_month": 201607,
+    "target_sev": 0.6668013740149525,
+    "max_sev_input": 4.243281471004243
+  },
+  {
+    "t_idx": 418,
+    "t_month": 201604,
+    "lead": 3,
+    "target_idx": 421,
+    "target_month": 201607,
+    "target_sev": 0.6668013740149525,
+    "max_sev_input": 4.243281471004243
+  },
+  {
+    "t_idx": 434,
+    "t_month": 201708,
+    "lead": 1,
+    "target_idx": 435,
+    "target_month": 201709,
+    "target_sev": 0.36370984037179227,
+    "max_sev_input": 3.4350373812891495
+  },
+  {
+    "t_idx": 435,
+    "t_month": 201709,
+    "lead": 1,
+    "target_idx": 436,
+    "target_month": 201710,
+    "target_sev": 0.7476257829864619,
+    "max_sev_input": 3.4350373812891495
+  },
+  {
+    "t_idx": 434,
+    "t_month": 201708,
+    "lead": 2,
+    "target_idx": 436,
+    "target_month": 201710,
+    "target_sev": 0.7476257829864619,
+    "max_sev_input": 3.4350373812891495
+  },
+  {
+    "t_idx": 463,
+    "t_month": 202001,
+    "lead": 1,
+    "target_idx": 464,
+    "target_month": 202002,
+    "target_sev": 0.16164881794301877,
+    "max_sev_input": 4.708021822590423
+  },
+  {
+    "t_idx": 464,
+    "t_month": 202002,
+    "lead": 1,
+    "target_idx": 465,
+    "target_month": 202003,
+    "target_sev": 0.36370984037179227,
+    "max_sev_input": 0.7072135785007072
+  },
+  {
+    "t_idx": 463,
+    "t_month": 202001,
+    "lead": 2,
+    "target_idx": 465,
+    "target_month": 202003,
+    "target_sev": 0.36370984037179227,
+    "max_sev_input": 4.708021822590423
+  },
+  {
+    "t_idx": 467,
+    "t_month": 202005,
+    "lead": 1,
+    "target_idx": 468,
+    "target_month": 202006,
+    "target_sev": 0.14144271570014144,
+    "max_sev_input": 1.9599919175591027
+  },
+  {
+    "t_idx": 466,
+    "t_month": 202004,
+    "lead": 2,
+    "target_idx": 468,
+    "target_month": 202006,
+    "target_sev": 0.14144271570014144,
+    "max_sev_input": 1.9599919175591027
+  },
+  {
+    "t_idx": 465,
+    "t_month": 202003,
+    "lead": 3,
+    "target_idx": 468,
+    "target_month": 202006,
+    "target_sev": 0.14144271570014144,
+    "max_sev_input": 0.7072135785007072
+  },
+  {
+    "t_idx": 468,
+    "t_month": 202006,
+    "lead": 1,
+    "target_idx": 469,
+    "target_month": 202007,
+    "target_sev": 0.6263891695291979,
+    "max_sev_input": 1.9599919175591027
+  },
+  {
+    "t_idx": 467,
+    "t_month": 202005,
+    "lead": 2,
+    "target_idx": 469,
+    "target_month": 202007,
+    "target_sev": 0.6263891695291979,
+    "max_sev_input": 1.9599919175591027
+  },
+  {
+    "t_idx": 466,
+    "t_month": 202004,
+    "lead": 3,
+    "target_idx": 469,
+    "target_month": 202007,
+    "target_sev": 0.6263891695291979,
+    "max_sev_input": 1.9599919175591027
+  },
+  {
+    "t_idx": 471,
+    "t_month": 202009,
+    "lead": 3,
+    "target_idx": 474,
+    "target_month": 202012,
+    "target_sev": 0.9496868054152354,
+    "max_sev_input": 2.8086482117599516
+  },
+  {
+    "t_idx": 490,
+    "t_month": 202204,
+    "lead": 1,
+    "target_idx": 491,
+    "target_month": 202205,
+    "target_sev": 0.5455647605576884,
+    "max_sev_input": 2.950090927460093
+  },
+  {
+    "t_idx": 489,
+    "t_month": 202203,
+    "lead": 2,
+    "target_idx": 491,
+    "target_month": 202205,
+    "target_sev": 0.5455647605576884,
+    "max_sev_input": 2.950090927460093
+  },
+  {
+    "t_idx": 488,
+    "t_month": 202202,
+    "lead": 3,
+    "target_idx": 491,
+    "target_month": 202205,
+    "target_sev": 0.5455647605576884,
+    "max_sev_input": 2.950090927460093
+  }
+]

@@ -257,11 +257,13 @@ class DroughtNetV2(nn.Module):
         # Softmax / temperature scaling applied externally.
         self.head = nn.Conv2d(cfg.enc_block1_out, cfg.n_classes, kernel_size=1)
 
-    def forward(self, x: torch.Tensor) -> Dict[str, torch.Tensor]:
+    def _shared_forward(self, x: torch.Tensor) -> torch.Tensor:
         """
-        x : (B, 31, T=6, H=129, W=135)
-        Returns:
-          "logits": (B, 3, H, W)  — raw class logits (no activation)
+        Shared backbone: feature extraction → temporal Mamba → spatial
+        refinement → fusion.  Returns h_fused (B, 32, H, W).
+
+        Called by forward() and by V4MultiTaskNet to share weights across
+        the 3 lead-conditioned heads.
         """
         B, C, T, H, W = x.shape
         assert C == self.cfg.total_in_channels, \
@@ -299,16 +301,75 @@ class DroughtNetV2(nn.Module):
             h = h_pixel                                        # (B, 64, H, W)
 
         # Persistence: last-timestep ch 13-16 (one-hot×3 + SMP)
-        # These channels are never augmented and carry the strongest
-        # autoregressive signal for drought transitions.
         persist = x[:, 13:17, -1, :, :]                        # (B, 4, H, W)
         persist = self.persist_proj(persist)                    # (B, 32, H, W)
 
         # Fuse: cat h (64) + persist (32) → 96ch → 32ch via 3×3 conv
         h_fused = self.fuse_conv(torch.cat([h, persist], dim=1))  # (B, 32, H, W)
+        return h_fused
 
-        logits = self.head(h_fused)                            # (B, 3, H, W)
+    def forward(self, x: torch.Tensor) -> Dict[str, torch.Tensor]:
+        """
+        x : (B, 31, T=6, H=129, W=135)
+        Returns:
+          "logits": (B, 3, H, W)  — raw class logits (no activation)
+        """
+        logits = self.head(self._shared_forward(x))            # (B, 3, H, W)
         return {"logits": logits}
+
+
+# ── Physics-fusion variant ──────────────────────────────────────────────────────
+
+class DroughtNetV2PhysicsFusion(DroughtNetV2):
+    """
+    DroughtNetV2 + physics-feature injection at the post-Mamba fusion point.
+
+    The dataset (PhysicsDroughtDataset) returns x with shape
+    (B, 49, T, H, W) where channels 0:31 are the standard spatial/TC channels
+    and channels 31:49 are 18 physics-engineered scalars (constant across
+    all spatial positions and all timesteps).
+
+    This model:
+      1. Passes only x[:, :31] through the standard DroughtNetV2 backbone
+         to produce h_fused (B, 32, H, W)
+      2. Extracts x_phys = x[:, 31:, 0, 0, 0]  (B, 18) — any spatial position works
+      3. Projects: phys_emb = phys_proj(x_phys)  (B, 32)
+      4. Adds as a broadcast residual: h_fused += phys_emb[:, :, None, None]
+      5. Runs the standard head
+
+    Rationale: injecting at the fusion point avoids contaminating the temporal
+    Mamba's per-timestep spatial features with constant-valued channels,
+    which caused the broadcast-channel approach (train_physics.py) to fail.
+    """
+
+    N_PHYS = 18   # must match PhysicsDroughtDataset.N_PHYSICS
+
+    def __init__(self, cfg: "CRISPConfig"):
+        # Build backbone with only the 31 base channels
+        import copy
+        base_cfg = copy.copy(cfg)
+        base_cfg.total_in_channels = 31
+        super().__init__(base_cfg)
+
+        d = cfg.enc_block1_out   # 32
+        self.phys_proj = nn.Sequential(
+            nn.Linear(self.N_PHYS, d),
+            nn.GELU(),
+            nn.Linear(d, d),
+        )
+
+    def forward(self, x: torch.Tensor) -> Dict[str, torch.Tensor]:
+        """
+        x : (B, 49, T, H, W) — first 31 spatial, last 18 physics scalars
+        """
+        x_spatial = x[:, :31]                              # (B, 31, T, H, W)
+        x_phys    = x[:, 31:, 0, 0, 0]                    # (B, 18) constant channels
+
+        h_fused  = self._shared_forward(x_spatial)         # (B, 32, H, W)
+        phys_emb = self.phys_proj(x_phys)                  # (B, 32)
+        h_fused  = h_fused + phys_emb[:, :, None, None]   # broadcast residual
+
+        return {"logits": self.head(h_fused)}
 
 
 # ── Smoke test ─────────────────────────────────────────────────────────────────
