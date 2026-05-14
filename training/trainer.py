@@ -23,14 +23,13 @@ from torch.utils.data import DataLoader
 from typing import Dict
 
 from config import CRISPConfig
-from models.crisp_st_model import CRISPSTDroughtNet
 from losses.drought_losses import DroughtLoss
 from training.metrics import compute_all_metrics
 
 
 class Trainer:
 
-    def __init__(self, model: CRISPSTDroughtNet, cfg: CRISPConfig,
+    def __init__(self, model: nn.Module, cfg: CRISPConfig,
                  train_loader: DataLoader, val_loader: DataLoader):
         self.cfg    = cfg
         self.device = torch.device(cfg.device)

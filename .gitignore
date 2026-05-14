@@ -1,4 +1,4 @@
-# ── Data ─────────────────────────────────────────────────────
+# ── Data (large files — never commit) ────────────────────────
 data/
 *.nc
 *.mat
@@ -7,15 +7,17 @@ data/
 *.h5
 *.hdf5
 
-# ── Experiments (checkpoints, logs, results) ─────────────────
+# ── Runtime outputs (large, regenerable) ─────────────────────
+checkpoints/
+logs/
+figures/
 experiments/
+jobs/logs/
+.gpu_run_*.sh
 
-# ── droughtmamba2.0 runtime outputs ──────────────────────────
-droughtmamba2.0/checkpoints/
-droughtmamba2.0/logs/
-droughtmamba2.0/figures/
-droughtmamba2.0/jobs/logs/
-droughtmamba2.0/.gpu_run_*.sh
+# ── Archive (large binary artifacts — keep source/JSON only) ──
+archive/tier1_tier2_results/
+*.pt
 
 # ── Python ───────────────────────────────────────────────────
 __pycache__/

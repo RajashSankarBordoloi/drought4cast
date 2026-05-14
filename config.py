@@ -15,7 +15,7 @@ import torch
 class CRISPConfig:
     # -- Data ---------------------------------------------------------------
     # Path to the leakage-audited drought4cast preprocessed NPZ.
-    npz_path: str = "../data/processed/preprocessed_data_seq_len_6.npz"
+    npz_path: str = "data/processed/preprocessed_data_seq_len_6.npz"
     lead: int = 1                # forecast horizon in months (1, 2, or 3)
     seq_len: int = 6
 

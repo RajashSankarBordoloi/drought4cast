@@ -10,7 +10,7 @@
 
 set -e
 
-PROJECT_DIR="/home/rajashb/drought4cast/droughtmamba2.0"
+PROJECT_DIR="/home/rajashb/drought4cast"
 CONDA_BASE="/home/rajashb/miniconda3"
 CONDA_ENV="mamba"
 
@@ -64,7 +64,7 @@ cat >> "${JOB_SCRIPT}" << 'SETUP'
 
 source /home/rajashb/miniconda3/etc/profile.d/conda.sh
 conda activate mamba
-cd /home/rajashb/drought4cast/droughtmamba2.0
+cd /home/rajashb/drought4cast
 export MKL_THREADING_LAYER=GNU
 
 echo "[Job] Started at $(date)"
