@@ -59,6 +59,8 @@ class CRISPConfig:
     # v3 flags
     use_two_stream: bool = False      # two-stream temporal Mamba with Kalman fusion
     use_hilbert_spatial: bool = False # bidirectional Hilbert spatial Mamba
+    # EXP-03: TC stream lookback length (months before t, inclusive)
+    tc_stream_len: int = 12
 
     # -- ConvGRU ------------------------------------------------------------
     convgru_hidden: int = 64
