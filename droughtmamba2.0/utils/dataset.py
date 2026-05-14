@@ -520,6 +520,108 @@ class MultiTaskDroughtDataset(DroughtDataset):
         return x, x_tc12, y1, y2, y3
 
 
+# ---------------------------------------------------------------------------
+# EXP-03: TC-stream dataset (TC channels extracted as separate sequence)
+# ---------------------------------------------------------------------------
+
+class TCStreamDroughtDataset(DroughtDataset):
+    """
+    EXP-03 variant: removes TC channels (17-22) from the per-pixel x tensor
+    and returns them as a separate x_tc12 sequence.
+
+    Returns: (x_no_tc, x_tc12, y)
+      x_no_tc : (25, seq_len, H, W)  — channels 0-16 + 23-30 of full x
+      x_tc12  : (6, tc_stream_len)   — X_telecon[t-tc_len+1 : t+1].T
+      y       : (H, W) int64
+
+    valid_t is tightened so that t >= tc_stream_len - 1 (12-month window
+    never underflows to negative indices).
+    """
+
+    def __init__(self, npz_path: str, cfg: CRISPConfig, split: str):
+        super().__init__(npz_path, cfg, split)
+        self.tc_stream_len = cfg.tc_stream_len  # 12
+
+        # Tighten valid_t: need t >= tc_stream_len - 1 for X_telecon slice
+        self.valid_t = np.array(
+            [t for t in self.valid_t if t >= self.tc_stream_len - 1],
+            dtype=np.int64,
+        )
+
+    def __getitem__(self, i: int):
+        # Get full 31-channel x from parent
+        x_full, y = super().__getitem__(i)        # (31, T, H, W), (H, W)
+        t = int(self.valid_t[i])
+
+        # Strip TC channels 17-22; keep 0-16 and 23-30
+        x_no_tc = torch.cat([x_full[:17], x_full[23:]], dim=0)  # (25, T, H, W)
+
+        # TC stream: X_telecon[t - tc_len + 1 : t + 1] → (tc_len, 6) → (6, tc_len)
+        tc_slice = self.X_telecon[t - self.tc_stream_len + 1 : t + 1]  # (12, 6)
+        x_tc12 = torch.from_numpy(tc_slice.T.copy())                   # (6, 12)
+
+        return x_no_tc, x_tc12, y
+
+
+def load_tc_stream_data(cfg: CRISPConfig) -> Dict:
+    """
+    Load TCStreamDroughtDataset for train/val/test.
+    Sets cfg.total_in_channels = 25 in-place (removes 6 TC channels from per-pixel x).
+    """
+    cfg.total_in_channels = 25   # 31 - 6 TC channels
+
+    npz_path = cfg.npz_path
+    if not os.path.isabs(npz_path):
+        base = os.path.dirname(os.path.abspath(__file__))
+        npz_path = os.path.normpath(os.path.join(base, "..", npz_path))
+    if not os.path.exists(npz_path):
+        raise FileNotFoundError(f"NPZ not found: {npz_path}")
+
+    train_ds = TCStreamDroughtDataset(npz_path, cfg, "train")
+    val_ds   = TCStreamDroughtDataset(npz_path, cfg, "val")
+    test_ds  = TCStreamDroughtDataset(npz_path, cfg, "test")
+    print(f"[TCStream Data] train={len(train_ds)}  val={len(val_ds)}  test={len(test_ds)}")
+
+    kw   = dict(num_workers=cfg.num_workers, pin_memory=cfg.pin_memory, drop_last=False)
+    data = np.load(npz_path, allow_pickle=False)
+    mask = torch.from_numpy(data["mask_refined"].astype(bool))
+
+    if cfg.oversample_drought:
+        smp_at_target = np.stack([
+            train_ds.SMP[int(t) + cfg.lead] for t in train_ds.valid_t
+        ], axis=0)
+        sample_weights = compute_sample_weights(
+            smp_at_target,
+            factor=cfg.drought_oversample_factor,
+            drought_threshold=0.3,
+        )
+        sampler = WeightedRandomSampler(
+            weights=torch.from_numpy(sample_weights).double(),
+            num_samples=len(train_ds),
+            replacement=True,
+        )
+        train_loader = DataLoader(train_ds, batch_size=cfg.batch_size,
+                                  sampler=sampler, **kw)
+        wmin, wmax = sample_weights.min(), sample_weights.max()
+        print(f"[TCStream Data] WeightedRandomSampler weight range: {wmin:.2f}–{wmax:.2f}")
+    else:
+        train_loader = DataLoader(train_ds, batch_size=cfg.batch_size,
+                                  shuffle=True, **kw)
+
+    val_loader  = DataLoader(val_ds,  batch_size=cfg.batch_size, shuffle=False, **kw)
+    test_loader = DataLoader(test_ds, batch_size=cfg.batch_size, shuffle=False, **kw)
+
+    return {
+        "train_loader": train_loader,
+        "val_loader":   val_loader,
+        "test_loader":  test_loader,
+        "mask":         mask,
+        "idx_train":    data["train_idx"],
+        "idx_val":      data["val_idx"],
+        "idx_test":     data["test_idx"],
+    }
+
+
 def load_multitask_data(cfg: CRISPConfig) -> Dict:
     """
     Load multi-task dataset returning targets for leads 1/2/3 simultaneously.
