@@ -93,12 +93,21 @@ class Trainer:
         n_batches  = 0
         all_logits, all_targets = [], []
 
-        for x, y in loader:
-            x = x.to(self.device, non_blocking=True)   # (B, 30, T, H, W)
-            y = y.to(self.device, non_blocking=True)   # (B, H, W) int64
+        for batch in loader:
+            if len(batch) == 3:
+                x, x_tc12, y = batch
+                x_tc12 = x_tc12.to(self.device, non_blocking=True)
+            else:
+                x, y   = batch
+                x_tc12 = None
+            x = x.to(self.device, non_blocking=True)
+            y = y.to(self.device, non_blocking=True)
 
             with autocast(enabled=self.cfg.use_amp and self.device.type == "cuda"):
-                out    = self.model(x)                 # {"logits": (B, 3, H, W)}
+                out = (
+                    self.model(x, x_tc12) if x_tc12 is not None
+                    else self.model(x)
+                )
                 losses = self.criterion(out["logits"], y)
 
             if train:
