@@ -50,6 +50,9 @@ def build_model(backbone: str, cfg: CRISPConfig) -> nn.Module:
         cfg.use_two_stream = True
         cfg.use_hilbert_spatial = True
         return DroughtNetV2(cfg)
+    if backbone == "v3_tc_stream":
+        from models.v3_tc_stream import DroughtNetV3TCStream
+        return DroughtNetV3TCStream(cfg)
     return CRISPSTDroughtNet(cfg)
 
 
@@ -57,7 +60,8 @@ def parse_args():
     p = argparse.ArgumentParser(description="Train droughtmamba2.0")
     p.add_argument("--backbone",    type=str,   default="convgru",
                    choices=["convgru", "mamba", "v2", "v2_no_patch",
-                            "v3_temporal", "v3_spatial", "v3_full"],
+                            "v3_temporal", "v3_spatial", "v3_full",
+                            "v3_tc_stream"],
                    help="Temporal backbone")
     p.add_argument("--lead",        type=int,   default=1, choices=[1, 2, 3],
                    help="Forecast lead time in months (default: 1)")
@@ -117,7 +121,11 @@ def main():
           f"batch_size={cfg.batch_size}  device={cfg.device}")
 
     # -- Load data ----------------------------------------------------------
-    data = load_data(cfg)
+    if backbone == "v3_tc_stream":
+        from utils.dataset import load_tc_stream_data
+        data = load_tc_stream_data(cfg)
+    else:
+        data = load_data(cfg)
 
     # -- Build model --------------------------------------------------------
     model    = build_model(backbone, cfg)
@@ -127,7 +135,8 @@ def main():
 
     # -- Quick forward-pass smoke test --------------------------------------
     # mamba_ssm requires CUDA; skip smoke test on CPU for mamba/v2/v3 backbones
-    if backbone in ("mamba", "v2", "v3_temporal", "v3_spatial", "v3_full") and cfg.device == "cpu":
+    if backbone in ("mamba", "v2", "v3_temporal", "v3_spatial", "v3_full",
+                    "v3_tc_stream") and cfg.device == "cpu":
         print("[Check] Skipped (mamba_ssm requires CUDA; will verify on GPU at training start)")
     else:
         print("[Check] Forward pass...")
@@ -135,7 +144,11 @@ def main():
         dummy  = torch.randn(2, cfg.total_in_channels, cfg.seq_len,
                              cfg.spatial_h, cfg.spatial_w, device=cfg.device)
         with torch.no_grad():
-            out = _model(dummy)
+            if backbone == "v3_tc_stream":
+                dummy_tc12 = torch.randn(2, 6, cfg.tc_stream_len, device=cfg.device)
+                out = _model(dummy, dummy_tc12)
+            else:
+                out = _model(dummy)
         assert out["logits"].shape == (2, 3, cfg.spatial_h, cfg.spatial_w), \
             f"Unexpected output shape: {out['logits'].shape}"
         print(f"[Check] OK — logits {tuple(out['logits'].shape)}")
