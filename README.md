@@ -16,6 +16,18 @@ land-surface and atmospheric predictors (1981–2022), with calibrated probabili
 Primary output is a **calibrated elevated-risk P(SEV) map** at thr=0.20 (9.5× lift over
 climatology at lead=1). HSS (argmax) is reported for baseline comparability.
 
+### Elevated-risk ROC curves (5-seed × 3-lead)
+
+![Elevated-risk AUC](assets/figures/eval_elevated_risk.png)
+
+### Operating threshold sweep
+
+![Threshold recalibration](assets/figures/threshold_recalibration.png)
+
+### Case study — Oct 2018 Maharashtra drought (leads 1 / 2 / 3)
+
+![Oct 2018 lead comparison](assets/figures/v3_lead_comparison_May_2018_to_Oct_2018.png)
+
 ## Project structure
 
 ```
