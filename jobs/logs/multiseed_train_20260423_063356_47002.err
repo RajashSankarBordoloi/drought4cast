@@ -1,4 +1,0 @@
-/home/rajashb/drought4cast/droughtmamba2.0/training/trainer.py:62: FutureWarning: `torch.cuda.amp.GradScaler(args...)` is deprecated. Please use `torch.amp.GradScaler('cuda', args...)` instead.
-  self.scaler = GradScaler(enabled=cfg.use_amp and cfg.device == "cuda")
-/home/rajashb/drought4cast/droughtmamba2.0/training/trainer.py:92: FutureWarning: `torch.cuda.amp.autocast(args...)` is deprecated. Please use `torch.amp.autocast('cuda', args...)` instead.
-  with autocast(enabled=self.cfg.use_amp and self.device.type == "cuda"):

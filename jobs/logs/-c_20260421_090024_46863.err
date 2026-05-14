@@ -1,2 +1,0 @@
-/var/spool/slurm/slurmd/job46863/slurm_script: line 13: syntax error near unexpected token `'torch version:','
-/var/spool/slurm/slurmd/job46863/slurm_script: line 13: `        python -c import torch; print('torch version:', torch.__version__)'

@@ -1,4 +1,0 @@
-[Job] Started at Tue Apr 21 09:00:31 IST 2026
-[Job] Command: python -c import torch; print('torch version:', torch.__version__)
-[Job] Node: node06.local
------------------------------------------------
