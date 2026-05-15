@@ -1,5 +1,6 @@
 # ── Data (large files — never commit) ────────────────────────
-data/
+data/raw/
+data/processed/
 *.nc
 *.mat
 *.npz
