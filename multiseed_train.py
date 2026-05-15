@@ -45,6 +45,21 @@ def _build_model(backbone: str, cfg: CRISPConfig):
     if backbone == "v2_no_patch":
         cfg.use_patch_transformer = False
         return DroughtNetV2(cfg)
+    if backbone == "v3_temporal":
+        cfg.use_patch_transformer = False
+        cfg.use_two_stream = True
+        cfg.use_hilbert_spatial = False
+        return DroughtNetV2(cfg)
+    if backbone == "v3_spatial":
+        cfg.use_patch_transformer = False
+        cfg.use_two_stream = False
+        cfg.use_hilbert_spatial = True
+        return DroughtNetV2(cfg)
+    if backbone == "v3_full":
+        cfg.use_patch_transformer = False
+        cfg.use_two_stream = True
+        cfg.use_hilbert_spatial = True
+        return DroughtNetV2(cfg)
     return CRISPSTDroughtNet(cfg)
 
 
