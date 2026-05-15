@@ -9,7 +9,7 @@
 #   - Every 5 epochs (progress pulse)
 #   - Job complete (calls notify.sh for full results + log file)
 
-PROJECT_DIR="/home/rajashb/drought4cast/droughtmamba2.0"
+PROJECT_DIR="/home/rajashb/drought4cast"
 TG="${PROJECT_DIR}/jobs/tg.sh"
 POLL_INTERVAL=60
 

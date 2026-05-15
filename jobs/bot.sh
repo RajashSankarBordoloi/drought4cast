@@ -16,7 +16,7 @@
 BOT_TOKEN="${TELEGRAM_BOT_TOKEN}"
 CHAT_ID="${TELEGRAM_CHAT_ID}"
 API="https://api.telegram.org/bot${BOT_TOKEN}"
-PROJECT_DIR="/home/rajashb/drought4cast/droughtmamba2.0"
+PROJECT_DIR="/home/rajashb/drought4cast"
 OFFSET_FILE="/tmp/tg_bot_offset_$$"
 
 echo 0 > "$OFFSET_FILE"

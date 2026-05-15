@@ -1,10 +1,10 @@
 #!/bin/bash
-# jobs/check.sh — Show status of all droughtmamba2.0 SLURM jobs.
+# jobs/check.sh — Show status of all drought4cast SLURM jobs.
 #
 # Usage: ./jobs/check.sh
 
 echo ""
-echo "=== Running / Pending droughtmamba2.0 jobs ==="
+echo "=== Running / Pending drought4cast jobs ==="
 squeue --user="$(whoami)" --Format="JobID:10,Name:22,State:10,TimeUsed:12,NumNodes:5,Reason:20" \
     | grep -E "JOBID|dm2_" || echo "  (none)"
 

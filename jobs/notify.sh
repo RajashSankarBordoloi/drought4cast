@@ -5,7 +5,7 @@
 # Also callable manually:
 #   bash jobs/notify.sh jobs/logs/train_*.out 46934
 
-PROJECT_DIR="/home/rajashb/drought4cast/droughtmamba2.0"
+PROJECT_DIR="/home/rajashb/drought4cast"
 TG="${PROJECT_DIR}/jobs/tg.sh"
 
 LOG_FILE="$1"
