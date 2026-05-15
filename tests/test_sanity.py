@@ -20,7 +20,7 @@ def identity_mapping_test(model: nn.Module, cfg, device: str = "cpu",
     If final MSE is very low, the architecture can in principle learn identity.
     """
     model = model.to(device).train()
-    B, C, T, H, W = 2, cfg.total_in_channels, cfg.seq_len, cfg.spatial_h, cfg.spatial_w
+    B, C, T, H, W = 2, cfg.in_channels, cfg.seq_len, cfg.spatial_h, cfg.spatial_w
 
     x = torch.randn(B, C, T, H, W, device=device)
     # Target = first feature channel of the last timestep, expanded to (B,1,H,W)
@@ -49,7 +49,7 @@ def shift_sensitivity_test(model: nn.Module, cfg, device: str = "cpu") -> Dict[s
     If the model is spatially aware, a shifted input must produce a shifted output.
     """
     model = model.to(device).eval()
-    B, C, T, H, W = 1, cfg.total_in_channels, cfg.seq_len, cfg.spatial_h, cfg.spatial_w
+    B, C, T, H, W = 1, cfg.in_channels, cfg.seq_len, cfg.spatial_h, cfg.spatial_w
 
     x = torch.randn(B, C, T, H, W, device=device)
     x_shifted = torch.roll(x, shifts=1, dims=-1)  # shift along W by 1 pixel
@@ -69,7 +69,7 @@ def highfreq_preservation_test(model: nn.Module, cfg,
     non-trivial high-frequency content (spectrum not collapsed to DC).
     """
     model = model.to(device).eval()
-    B, C, T, H, W = 1, cfg.total_in_channels, cfg.seq_len, cfg.spatial_h, cfg.spatial_w
+    B, C, T, H, W = 1, cfg.in_channels, cfg.seq_len, cfg.spatial_h, cfg.spatial_w
 
     # Checkerboard pattern across all channels/timesteps
     checker = torch.zeros(1, 1, 1, H, W, device=device)

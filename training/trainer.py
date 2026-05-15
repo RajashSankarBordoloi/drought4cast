@@ -23,7 +23,7 @@ from torch.utils.data import DataLoader
 from typing import Dict
 
 from config import CRISPConfig
-from losses.drought_losses import DroughtLoss
+from training.losses import DroughtLoss
 from training.metrics import compute_all_metrics
 
 

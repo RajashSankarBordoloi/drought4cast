@@ -26,7 +26,7 @@ import matplotlib.patches as mpatches
 from matplotlib.backends.backend_pdf import PdfPages
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from visualization.vis_utils import style_map_axis
+from viz.utils import style_map_axis
 
 # ── Colormaps ──────────────────────────────────────────────────────────────────
 CLASS_COLORS = ["#C0392B", "#F39C12", "#ECF0F1"]   # SEV, MOD, ND

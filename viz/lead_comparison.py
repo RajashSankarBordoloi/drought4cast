@@ -34,7 +34,7 @@ import matplotlib.colors as mcolors
 import matplotlib.patches as mpatches
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from visualization.vis_utils import style_map_axis
+from viz.utils import style_map_axis
 
 
 # ── Colormaps ─────────────────────────────────────────────────────────────────

@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-# generate_predictions_v3.py
+# scripts/generate_predictions.py
 """
-Generate single-seed predictions for any v3 backbone + lead combo.
+Generate single-seed predictions for any backbone + lead combo.
 
 Checkpoint mapping:
-  v3_temporal lead=1  →  checkpoints/v3_temporal_seed_42/best_model.pt
-  v3_temporal lead=2  →  checkpoints/v3_temporal_lead2/best_model.pt
-  v3_temporal lead=3  →  checkpoints/v3_temporal_lead3/best_model.pt
-  v3_full     lead=1  →  checkpoints/v3_full_lead1/best_model.pt
-  v3_full     lead=2  →  checkpoints/v3_full_lead2/best_model.pt
-  v3_full     lead=3  →  checkpoints/v3_full_lead3/best_model.pt
+  mamba_dual lead=1  →  checkpoints/mamba_dual_seed_42/best_model.pt
+  mamba_dual lead=2  →  checkpoints/mamba_dual_lead2_seed_42/best_model.pt
+  mamba_dual lead=3  →  checkpoints/mamba_dual_lead3_seed_42/best_model.pt
+  mamba_full lead=1  →  checkpoints/mamba_full_lead1/best_model.pt
+  mamba_full lead=2  →  checkpoints/mamba_full_lead2/best_model.pt
+  mamba_full lead=3  →  checkpoints/mamba_full_lead3/best_model.pt
 
 Usage:
-    ./gpu_run.sh python generate_predictions_v3.py --backbone v3_temporal --lead 1
-    # Output: predictions_v3_temporal_lead1.npz
+    python scripts/generate_predictions.py --backbone mamba_dual --lead 1
+    # Output: predictions_mamba_dual_lead1.npz
 
-Output arrays (same format as predictions_v2.npz, plus valid_t for alignment):
+Output arrays:
     probs_sev    (N, H, W)  float32  P(SEV) raw softmax
     probs_mod    (N, H, W)  float32  P(MOD)
     probs_nd     (N, H, W)  float32  P(ND)
@@ -37,23 +37,23 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from config import CRISPConfig
-from models.v2_drought_net import DroughtNetV2
-from utils.dataset import DroughtDataset
+from models.drought_mamba import DroughtMamba
+from data.dataset import DroughtDataset
 
 
 MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
                "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 CKPT_MAP = {
-    ("v3_temporal", 1): "checkpoints/v3_temporal_seed_42/best_model.pt",
-    ("v3_temporal", 2): "checkpoints/v3_temporal_lead2/best_model.pt",
-    ("v3_temporal", 3): "checkpoints/v3_temporal_lead3/best_model.pt",
-    ("v3_full",     1): "checkpoints/v3_full_lead1/best_model.pt",
-    ("v3_full",     2): "checkpoints/v3_full_lead2/best_model.pt",
-    ("v3_full",     3): "checkpoints/v3_full_lead3/best_model.pt",
+    ("mamba_dual", 1): "checkpoints/mamba_dual_seed_42/best_model.pt",
+    ("mamba_dual", 2): "checkpoints/mamba_dual_lead2_seed_42/best_model.pt",
+    ("mamba_dual", 3): "checkpoints/mamba_dual_lead3_seed_42/best_model.pt",
+    ("mamba_full", 1): "checkpoints/mamba_full_lead1/best_model.pt",
+    ("mamba_full", 2): "checkpoints/mamba_full_lead2/best_model.pt",
+    ("mamba_full", 3): "checkpoints/mamba_full_lead3/best_model.pt",
 }
 
 
@@ -65,13 +65,13 @@ def yyyymm_to_str(yyyymm: int) -> str:
 def build_cfg(backbone: str, lead: int) -> CRISPConfig:
     cfg = CRISPConfig()
     cfg.lead = lead
-    cfg.use_patch_transformer = False
-    if backbone == "v3_temporal":
-        cfg.use_two_stream = True
-        cfg.use_hilbert_spatial = False
-    elif backbone == "v3_full":
-        cfg.use_two_stream = True
-        cfg.use_hilbert_spatial = True
+    cfg.patch_spatial = False
+    if backbone == "mamba_dual":
+        cfg.dual_stream = True
+        cfg.spatial_mamba = False
+    elif backbone == "mamba_full":
+        cfg.dual_stream = True
+        cfg.spatial_mamba = True
     else:
         raise ValueError(f"Unknown backbone: {backbone}")
     return cfg
@@ -80,7 +80,7 @@ def build_cfg(backbone: str, lead: int) -> CRISPConfig:
 def resolve_npz(cfg: CRISPConfig) -> str:
     path = cfg.npz_path
     if not os.path.isabs(path):
-        base = os.path.dirname(os.path.abspath(__file__))
+        base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         path = os.path.normpath(os.path.join(base, path))
     if not os.path.exists(path):
         raise FileNotFoundError(f"NPZ not found: {path}")
@@ -88,7 +88,7 @@ def resolve_npz(cfg: CRISPConfig) -> str:
 
 
 @torch.no_grad()
-def run_inference(model: DroughtNetV2, loader, device: torch.device) -> np.ndarray:
+def run_inference(model: DroughtMamba, loader, device: torch.device) -> np.ndarray:
     """Raw softmax probs (N, 3, H, W) float32 — no temperature scaling."""
     all_probs = []
     for x, _ in loader:
@@ -102,15 +102,14 @@ def run_inference(model: DroughtNetV2, loader, device: torch.device) -> np.ndarr
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--backbone", required=True,
-                        choices=["v3_temporal", "v3_full"])
+                        choices=["mamba_dual", "mamba_full"])
     parser.add_argument("--lead", type=int, required=True, choices=[1, 2, 3])
     parser.add_argument("--output", default=None,
-                        help="Output npz path (default: predictions_v3_<backbone>_lead<N>.npz)")
+                        help="Output npz path (default: predictions_<backbone>_lead<N>.npz)")
     args = parser.parse_args()
 
     if args.output is None:
-        tag = args.backbone.replace("v3_", "")
-        args.output = f"predictions_v3_{tag}_lead{args.lead}.npz"
+        args.output = f"predictions_{args.backbone}_lead{args.lead}.npz"
 
     ckpt_key = (args.backbone, args.lead)
     ckpt_path = CKPT_MAP[ckpt_key]
@@ -135,8 +134,7 @@ def main():
     N = len(test_ds)
     print(f"Test samples: {N}")
 
-    # Load model
-    model = DroughtNetV2(cfg).to(device)
+    model = DroughtMamba(cfg).to(device)
     ckpt  = torch.load(ckpt_path, map_location=device, weights_only=False)
     model.load_state_dict(ckpt["model_state"])
     model.eval()
@@ -151,7 +149,6 @@ def main():
     if device.type == "cuda":
         torch.cuda.empty_cache()
 
-    # Ground truth and metadata
     raw       = np.load(npz_path, allow_pickle=False)
     times_int = raw["times_int"]
     mask      = raw["mask_refined"].astype(bool)

@@ -2,10 +2,17 @@
 
 #!/usr/bin/env python3
 """
-droughtmamba2.0 training entry point.
+drought4cast training entry point.
 
 Usage:
     python train.py [--lead {1,2,3}] [--seed N] [--batch_size N] [--device cuda|cpu]
+
+Backbone names:
+    mamba_dual     — two-stream Kalman Mamba (final model)
+    mamba_single   — single-stream Mamba, no spatial
+    mamba_patch    — single-stream + patch spatial transformer
+    mamba_spatial  — single-stream + Hilbert spatial Mamba
+    mamba_full     — two-stream + Hilbert spatial Mamba
 """
 from __future__ import annotations
 
@@ -19,50 +26,42 @@ import torch.nn as nn
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from config import CRISPConfig
-from utils.reproducibility import seed_everything
-from utils.dataset import load_data
-from models.crisp_st_model import CRISPSTDroughtNet
-from models.mamba_drought_net import MambaDroughtNet
-from models.v2_drought_net import DroughtNetV2
+from training.utils import seed_everything
+from data.dataset import load_data
+from models.drought_mamba import DroughtMamba
 from training.trainer import Trainer
 
 
 def build_model(backbone: str, cfg: CRISPConfig) -> nn.Module:
-    if backbone == "mamba":
-        return MambaDroughtNet(cfg)
-    if backbone == "v2":
-        return DroughtNetV2(cfg)
-    if backbone == "v2_no_patch":
-        cfg.use_patch_transformer = False
-        return DroughtNetV2(cfg)
-    if backbone == "v3_temporal":
-        cfg.use_patch_transformer = False
-        cfg.use_two_stream = True
-        cfg.use_hilbert_spatial = False
-        return DroughtNetV2(cfg)
-    if backbone == "v3_spatial":
-        cfg.use_patch_transformer = False
-        cfg.use_two_stream = False
-        cfg.use_hilbert_spatial = True
-        return DroughtNetV2(cfg)
-    if backbone == "v3_full":
-        cfg.use_patch_transformer = False
-        cfg.use_two_stream = True
-        cfg.use_hilbert_spatial = True
-        return DroughtNetV2(cfg)
-    if backbone == "v3_tc_stream":
-        from models.v3_tc_stream import DroughtNetV3TCStream
-        return DroughtNetV3TCStream(cfg)
-    return CRISPSTDroughtNet(cfg)
+    if backbone == "mamba_patch":
+        return DroughtMamba(cfg)
+    if backbone == "mamba_single":
+        cfg.patch_spatial = False
+        return DroughtMamba(cfg)
+    if backbone == "mamba_dual":
+        cfg.patch_spatial = False
+        cfg.dual_stream = True
+        cfg.spatial_mamba = False
+        return DroughtMamba(cfg)
+    if backbone == "mamba_spatial":
+        cfg.patch_spatial = False
+        cfg.dual_stream = False
+        cfg.spatial_mamba = True
+        return DroughtMamba(cfg)
+    if backbone == "mamba_full":
+        cfg.patch_spatial = False
+        cfg.dual_stream = True
+        cfg.spatial_mamba = True
+        return DroughtMamba(cfg)
+    raise ValueError(f"Unknown backbone: {backbone}")
 
 
 def parse_args():
-    p = argparse.ArgumentParser(description="Train droughtmamba2.0")
-    p.add_argument("--backbone",    type=str,   default="convgru",
-                   choices=["convgru", "mamba", "v2", "v2_no_patch",
-                            "v3_temporal", "v3_spatial", "v3_full",
-                            "v3_tc_stream"],
-                   help="Temporal backbone")
+    p = argparse.ArgumentParser(description="Train drought4cast")
+    p.add_argument("--backbone",    type=str,   default="mamba_dual",
+                   choices=["mamba_dual", "mamba_single", "mamba_patch",
+                            "mamba_spatial", "mamba_full"],
+                   help="Temporal backbone (default: mamba_dual)")
     p.add_argument("--lead",        type=int,   default=1, choices=[1, 2, 3],
                    help="Forecast lead time in months (default: 1)")
     p.add_argument("--batch_size",  type=int,   default=None)
@@ -107,9 +106,9 @@ def main():
     if args.exp_tag:
         cfg.checkpoint_dir = os.path.join("checkpoints", args.exp_tag)
         cfg.log_dir        = os.path.join("logs",        args.exp_tag)
-    if args.no_persist_proj:  cfg.use_persist_proj  = False
-    if args.no_drought_hist:  cfg.use_drought_hist  = False
-    if args.feat_proj_kernel: cfg.enc_block1_dw_kernel = args.feat_proj_kernel
+    if args.no_persist_proj:  cfg.persist_branch  = False
+    if args.no_drought_hist:  cfg.drought_history  = False
+    if args.feat_proj_kernel: cfg.feat_dw_kernel = args.feat_proj_kernel
     if args.hflip_aug:        cfg.hflip_aug         = True
     if args.composite_ckpt:   cfg.composite_ckpt    = True
 
@@ -121,34 +120,24 @@ def main():
           f"batch_size={cfg.batch_size}  device={cfg.device}")
 
     # -- Load data ----------------------------------------------------------
-    if backbone == "v3_tc_stream":
-        from utils.dataset import load_tc_stream_data
-        data = load_tc_stream_data(cfg)
-    else:
-        data = load_data(cfg)
+    data = load_data(cfg)
 
     # -- Build model --------------------------------------------------------
     model    = build_model(backbone, cfg)
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    model_name = {"mamba": "MambaDroughtNet", "v2": "DroughtNetV2"}.get(backbone, "CRISPSTDroughtNet")
-    print(f"[Model] {model_name} — {n_params:,} trainable params")
+    print(f"[Model] DroughtMamba ({backbone}) — {n_params:,} trainable params")
 
     # -- Quick forward-pass smoke test --------------------------------------
-    # mamba_ssm requires CUDA; skip smoke test on CPU for mamba/v2/v3 backbones
-    if backbone in ("mamba", "v2", "v3_temporal", "v3_spatial", "v3_full",
-                    "v3_tc_stream") and cfg.device == "cpu":
+    # mamba_ssm requires CUDA; skip smoke test on CPU
+    if cfg.device == "cpu":
         print("[Check] Skipped (mamba_ssm requires CUDA; will verify on GPU at training start)")
     else:
         print("[Check] Forward pass...")
         _model = build_model(backbone, cfg).to(cfg.device)
-        dummy  = torch.randn(2, cfg.total_in_channels, cfg.seq_len,
+        dummy  = torch.randn(2, cfg.in_channels, cfg.seq_len,
                              cfg.spatial_h, cfg.spatial_w, device=cfg.device)
         with torch.no_grad():
-            if backbone == "v3_tc_stream":
-                dummy_tc12 = torch.randn(2, 6, cfg.tc_stream_len, device=cfg.device)
-                out = _model(dummy, dummy_tc12)
-            else:
-                out = _model(dummy)
+            out = _model(dummy)
         assert out["logits"].shape == (2, 3, cfg.spatial_h, cfg.spatial_w), \
             f"Unexpected output shape: {out['logits'].shape}"
         print(f"[Check] OK — logits {tuple(out['logits'].shape)}")
