@@ -28,6 +28,10 @@ climatology at lead=1). HSS (argmax) is reported for baseline comparability.
 
 ![Oct 2018 lead comparison](assets/results/v3_lead_comparison_May_2018_to_Oct_2018.png)
 
+### Onset forecasting — P(SEV) detection maps (6 onset events)
+
+![Onset detection maps](assets/results/onset_detection_maps.png)
+
 ## Project structure
 
 ```
