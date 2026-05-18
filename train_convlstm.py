@@ -69,7 +69,10 @@ def eval_auc(model: torch.nn.Module, cfg: CRISPConfig,
 
     def get_psev(t_month: int) -> tuple[np.ndarray, np.ndarray]:
         """Get P(SEV) grid and y_grid for a given input t_month."""
-        t_idx = int(np.where(test_ds.times_int == t_month)[0][0])
+        t_matches = np.where(test_ds.times_int == t_month)[0]
+        if len(t_matches) == 0:
+            return None, None
+        t_idx = int(t_matches[0])
         indices = np.where(test_ds.valid_t == t_idx)[0]
         if len(indices) == 0:
             return None, None
