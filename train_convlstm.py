@@ -196,8 +196,8 @@ def main():
         print(f"  {k}: raw={raw_metrics[k]:.4f}  cal={cal_metrics[k]:.4f}")
 
     # -- AUC evaluation -----------------------------------------------------
-    onset_path   = os.path.join("experiments", "onset_eval_pairs.json")
-    control_path = os.path.join("experiments", "non_onset_eval_pairs.json")
+    onset_path   = "onset_eval_pairs.json"
+    control_path = "non_onset_eval_pairs.json"
     auc = eval_auc(model, cfg, onset_path, control_path)
 
     # -- Save results -------------------------------------------------------

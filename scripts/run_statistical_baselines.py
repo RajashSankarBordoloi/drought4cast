@@ -365,8 +365,8 @@ def main():
     args = parse_args()
     os.makedirs(os.path.join("experiments", "baselines"), exist_ok=True)
 
-    onset_path   = os.path.join("experiments", "onset_eval_pairs.json")
-    control_path = os.path.join("experiments", "non_onset_eval_pairs.json")
+    onset_path   = "onset_eval_pairs.json"
+    control_path = "non_onset_eval_pairs.json"
 
     for lead in args.leads:
         print(f"\n{'='*60}")
