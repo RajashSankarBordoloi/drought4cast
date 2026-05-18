@@ -1,5 +1,6 @@
 # ── Data (large files — never commit) ────────────────────────
-data/
+data/raw/
+data/processed/
 *.nc
 *.mat
 *.npz
@@ -17,6 +18,7 @@ jobs/logs/
 
 # ── Archive (large binary artifacts — keep source/JSON only) ──
 archive/tier1_tier2_results/
+archive/old_codebase/
 *.pt
 
 # ── Python ───────────────────────────────────────────────────

@@ -113,3 +113,67 @@ class TemporalMambaBlock(nn.Module):
         z_attn = all_h[-1]                             # last step integrates all T
 
         return z_attn, all_h
+
+
+# ---------------------------------------------------------------------------
+# Spatial Mamba (used by DroughtMamba when cfg.spatial_mamba = True)
+# ---------------------------------------------------------------------------
+
+def _hilbert_order(H: int, W: int) -> torch.Tensor:
+    """Precompute Hilbert curve ordering for an H×W grid."""
+    def _xy2d(n: int, x: int, y: int) -> int:
+        d = 0
+        s = n >> 1
+        while s > 0:
+            rx = 1 if (x & s) else 0
+            ry = 1 if (y & s) else 0
+            d += s * s * ((3 * rx) ^ ry)
+            if ry == 0:
+                if rx == 1:
+                    x = s - 1 - x
+                    y = s - 1 - y
+                x, y = y, x
+            s >>= 1
+        return d
+
+    p = 1
+    while p < max(H, W):
+        p <<= 1
+
+    pairs: list = []
+    for i in range(H):
+        for j in range(W):
+            pairs.append((_xy2d(p, i, j), i * W + j))
+
+    pairs.sort()
+    flat_indices = [idx for _, idx in pairs]
+    return torch.tensor(flat_indices, dtype=torch.long)
+
+
+class SpatialMambaLayer(nn.Module):
+    """Bidirectional spatial Mamba over bottleneck feature map (Hilbert curve order)."""
+
+    def __init__(self, d_model: int, Hp: int, Wp: int,
+                 d_state: int = 16, d_conv: int = 4,
+                 expand: int = 2, dropout: float = 0.1):
+        super().__init__()
+        if not _MAMBA_AVAILABLE:
+            raise ImportError("mamba_ssm is not installed.")
+        order     = _hilbert_order(Hp, Wp)
+        inv_order = torch.argsort(order)
+        self.register_buffer("hilbert_order", order)
+        self.register_buffer("hilbert_inv",   inv_order)
+        self.norm      = nn.LayerNorm(d_model)
+        self.mamba_fwd = MambaSSM(d_model=d_model, d_state=d_state, d_conv=d_conv, expand=expand)
+        self.mamba_bwd = MambaSSM(d_model=d_model, d_state=d_state, d_conv=d_conv, expand=expand)
+        self.drop      = nn.Dropout(dropout)
+
+    def forward(self, z: torch.Tensor) -> torch.Tensor:
+        """z : (B, C, H', W') → (B, C, H', W')"""
+        B, C, H, W = z.shape
+        x   = z.flatten(2).transpose(1, 2)
+        x   = x[:, self.hilbert_order, :]
+        xn  = self.norm(x)
+        out = x + self.drop(self.mamba_fwd(xn) + self.mamba_bwd(xn.flip(1)).flip(1))
+        out = out[:, self.hilbert_inv, :]
+        return out.transpose(1, 2).reshape(B, C, H, W)

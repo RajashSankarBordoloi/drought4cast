@@ -32,9 +32,9 @@ Key design decisions vs v1 (mamba_drought_net.py):
     a 2×2 neighbourhood gets averaged with 3 ND pixels → weakened signal).
     Full-res temporal: each of 17,415 pixels processes its own T=6 sequence.
 
-  - dw_kernel=3 hardcoded (not from cfg.enc_block1_dw_kernel which is 1)
+  - dw_kernel=3 hardcoded (not from cfg.feat_dw_kernel which is 1)
     Reason: Stage 1 ablation confirmed 3×3 > 1×1 for recall_sev (0.277 vs
-    0.266). cfg.enc_block1_dw_kernel was set to 1 for the ablation run and
+    0.266). cfg.feat_dw_kernel was set to 1 for the ablation run and
     never reverted. v2 explicitly uses 3.
 
   - expand=1 for temporal Mamba
@@ -53,12 +53,11 @@ import torch.nn.functional as F
 from typing import Dict
 
 from models.encoder import DepthwiseSeparableBlock
-from models.temporal_mamba import TemporalMambaBlock
-from models.mamba_drought_net import SpatialMambaLayer, _MAMBA_AVAILABLE
+from models.mamba_block import TemporalMambaBlock, SpatialMambaLayer, _MAMBA_AVAILABLE
 from config import CRISPConfig
 
 
-class PatchSpatialTransformer(nn.Module):
+class PatchTransformer(nn.Module):
     """
     Patch-based spatial Transformer.
 
@@ -131,7 +130,7 @@ class PatchSpatialTransformer(nn.Module):
         return out
 
 
-class DroughtNetV2(nn.Module):
+class DroughtMamba(nn.Module):
     """
     DroughtNet v2 — Steps 1+2+3+4+5 (complete architecture).
 
@@ -147,21 +146,21 @@ class DroughtNetV2(nn.Module):
         # stride=1: full resolution preserved — NO downsampling.
         # dw_kernel=3: hardcoded; Stage 1 confirmed 3×3 > 1×1 for recall_sev.
         self.feat_proj = DepthwiseSeparableBlock(
-            in_ch=cfg.total_in_channels,   # 31
-            out_ch=cfg.enc_block1_out,     # 32
+            in_ch=cfg.in_channels,   # 31
+            out_ch=cfg.feat_channels,     # 32
             stride=1,
-            groups_norm=cfg.enc_groups,    # 8  (GroupNorm(8, 32) = 4ch/group)
+            groups_norm=cfg.norm_groups,    # 8  (GroupNorm(8, 32) = 4ch/group)
             dropout=0.1,
             se_reduction=4,
-            dw_kernel=cfg.enc_block1_dw_kernel,  # EXP-04: 3 (default) vs 1 ablation
+            dw_kernel=cfg.feat_dw_kernel,  # EXP-04: 3 (default) vs 1 ablation
         )
-        self.use_persist_proj = cfg.use_persist_proj  # EXP-01 ablation flag
+        self.persist_branch = cfg.persist_branch  # EXP-01 ablation flag
 
         # ── Step 2: per-pixel temporal Mamba at full resolution ───────────────
         # expand=1: d_inner = 32×1 = 32. T=6 is short; no benefit from expand=2.
         # dropout=0.15: MambaTS recommendation for ~300 training samples.
         self.temporal_mamba = TemporalMambaBlock(
-            d_model=cfg.enc_block1_out,    # 32
+            d_model=cfg.feat_channels,    # 32
             d_state=cfg.mamba_d_state,     # 16
             d_conv=cfg.mamba_d_conv,       # 4
             expand=1,
@@ -169,10 +168,10 @@ class DroughtNetV2(nn.Module):
         )
 
         # ── v3: two-stream temporal Mamba ────────────────────────────────────
-        self.use_two_stream = cfg.use_two_stream
-        if cfg.use_two_stream:
+        self.dual_stream = cfg.dual_stream
+        if cfg.dual_stream:
             self.temporal_mamba_recent = TemporalMambaBlock(
-                d_model=cfg.enc_block1_out,
+                d_model=cfg.feat_channels,
                 d_state=cfg.mamba_d_state,
                 d_conv=cfg.mamba_d_conv,
                 expand=1,
@@ -182,12 +181,12 @@ class DroughtNetV2(nn.Module):
             self.log_eps = nn.Parameter(torch.zeros(1))
 
         # ── v3: bidirectional Hilbert spatial Mamba ───────────────────────────
-        self.use_hilbert_spatial = cfg.use_hilbert_spatial
-        if cfg.use_hilbert_spatial:
+        self.spatial_mamba = cfg.spatial_mamba
+        if cfg.spatial_mamba:
             if not _MAMBA_AVAILABLE:
                 raise ImportError("mamba_ssm is required for use_hilbert_spatial=True")
             self.spatial_mamba = SpatialMambaLayer(
-                d_model=cfg.enc_block1_out,  # 32
+                d_model=cfg.feat_channels,  # 32
                 Hp=cfg.spatial_h,            # 129
                 Wp=cfg.spatial_w,            # 135
                 d_state=cfg.mamba_d_state,   # 16
@@ -197,11 +196,11 @@ class DroughtNetV2(nn.Module):
             )
 
         # ── Step 4: patch spatial Transformer (optional — ablation flag) ─────
-        self.use_patch_transformer = cfg.use_patch_transformer
-        if cfg.use_patch_transformer:
-            self.patch_transformer = PatchSpatialTransformer(
-                d_in=cfg.enc_block1_out,   # 32
-                d_model=cfg.enc_block2_out,# 64 (= 32×2)
+        self.patch_spatial = cfg.patch_spatial
+        if cfg.patch_spatial:
+            self.patch_transformer = PatchTransformer(
+                d_in=cfg.feat_channels,   # 32
+                d_model=cfg.fuse_channels,# 64 (= 32×2)
                 nhead=2,
                 dropout=0.1,
             )
@@ -213,10 +212,10 @@ class DroughtNetV2(nn.Module):
         # Residual ensures random-init weights cannot corrupt the temporal signal
         # early in training.
         self.local_refine = DepthwiseSeparableBlock(
-            in_ch=cfg.enc_block1_out,      # 32
-            out_ch=cfg.enc_block1_out,     # 32
+            in_ch=cfg.feat_channels,      # 32
+            out_ch=cfg.feat_channels,     # 32
             stride=1,
-            groups_norm=cfg.enc_groups,    # 8
+            groups_norm=cfg.norm_groups,    # 8
             dropout=0.1,
             se_reduction=4,
             dw_kernel=3,
@@ -226,15 +225,15 @@ class DroughtNetV2(nn.Module):
         # pixel_proj: 1×1 conv lifts spatial_local 32→64 to match h_patch dims.
         # No bias: GroupNorm downstream absorbs any constant offset.
         self.pixel_proj = nn.Conv2d(
-            cfg.enc_block1_out, cfg.enc_block2_out, kernel_size=1, bias=False
+            cfg.feat_channels, cfg.fuse_channels, kernel_size=1, bias=False
         )
 
         # persist_proj: last-timestep drought state (ch 13-16: one-hot×3 + SMP)
         # → 32ch. 4 channels hard-wired; not augmented at train time.
         # GroupNorm(8, 32) = 4 ch/group — matches rest of network.
         self.persist_proj = nn.Sequential(
-            nn.Conv2d(4, cfg.enc_block1_out, kernel_size=1, bias=False),
-            nn.GroupNorm(cfg.enc_groups, cfg.enc_block1_out),
+            nn.Conv2d(4, cfg.feat_channels, kernel_size=1, bias=False),
+            nn.GroupNorm(cfg.norm_groups, cfg.feat_channels),
             nn.GELU(),
         )
 
@@ -245,18 +244,18 @@ class DroughtNetV2(nn.Module):
         # single fused channel.
         self.fuse_conv = nn.Sequential(
             nn.Conv2d(
-                cfg.enc_block2_out + cfg.enc_block1_out,   # 64 + 32 = 96
-                cfg.enc_block1_out,                         # 32
+                cfg.fuse_channels + cfg.feat_channels,   # 64 + 32 = 96
+                cfg.feat_channels,                         # 32
                 kernel_size=3, padding=1, bias=False,
             ),
-            nn.GroupNorm(cfg.enc_groups, cfg.enc_block1_out),
+            nn.GroupNorm(cfg.norm_groups, cfg.feat_channels),
             nn.GELU(),
             nn.Dropout2d(0.1),
         )
 
         # head: 1×1 projection to raw logits (no activation).
         # Softmax / temperature scaling applied externally.
-        self.head = nn.Conv2d(cfg.enc_block1_out, cfg.n_classes, kernel_size=1)
+        self.head = nn.Conv2d(cfg.feat_channels, cfg.n_classes, kernel_size=1)
 
     def _shared_forward(self, x: torch.Tensor) -> torch.Tensor:
         """
@@ -267,8 +266,8 @@ class DroughtNetV2(nn.Module):
         the 3 lead-conditioned heads.
         """
         B, C, T, H, W = x.shape
-        assert C == self.cfg.total_in_channels, \
-            f"Expected {self.cfg.total_in_channels} channels, got {C}"
+        assert C == self.cfg.in_channels, \
+            f"Expected {self.cfg.in_channels} channels, got {C}"
         assert (H, W) == (self.cfg.spatial_h, self.cfg.spatial_w), \
             f"Expected ({self.cfg.spatial_h},{self.cfg.spatial_w}), got ({H},{W})"
 
@@ -278,7 +277,7 @@ class DroughtNetV2(nn.Module):
             encoded.append(self.feat_proj(x[:, :, t, :, :]))   # (B, 32, H, W)
 
         # Step 2: per-pixel temporal Mamba (single-stream or two-stream)
-        if self.use_two_stream:
+        if self.dual_stream:
             z_long,   _ = self.temporal_mamba(encoded)          # all T=6 → H_l
             z_recent, _ = self.temporal_mamba_recent(encoded[-3:])  # last 3 → H_r
             eps = torch.exp(self.log_eps)
@@ -290,12 +289,12 @@ class DroughtNetV2(nn.Module):
         spatial_local = z_attn + self.local_refine(z_attn)     # (B, 32, H, W)
 
         # v3 optional: bidirectional Hilbert spatial Mamba (applied after local_refine)
-        if self.use_hilbert_spatial:
+        if self.spatial_mamba:
             spatial_local = self.spatial_mamba(spatial_local)   # (B, 32, H, W)
 
         # Step 4: patch spatial Transformer (skipped when use_patch_transformer=False)
         h_pixel = self.pixel_proj(spatial_local)               # (B, 64, H, W)
-        if self.use_patch_transformer:
+        if self.patch_spatial:
             h_patch = self.patch_transformer(spatial_local)    # (B, 64, H, W)
             h = h_pixel + h_patch                              # (B, 64, H, W)
         else:
@@ -304,7 +303,7 @@ class DroughtNetV2(nn.Module):
         # Persistence: last-timestep ch 13-16 (one-hot×3 + SMP)
         # EXP-01: zeroing persist tests whether the encoder has real predictive signal
         #   or just memorises the persist branch for lead=1.
-        if self.use_persist_proj:
+        if self.persist_branch:
             persist = self.persist_proj(x[:, 13:17, -1, :, :])  # (B, 32, H, W)
         else:
             persist = torch.zeros(x.shape[0], 32, x.shape[-2], x.shape[-1],
@@ -326,7 +325,7 @@ class DroughtNetV2(nn.Module):
 
 # ── Physics-fusion variant ──────────────────────────────────────────────────────
 
-class DroughtNetV2PhysicsFusion(DroughtNetV2):
+class DroughtNetV2PhysicsFusion(DroughtMamba):
     """
     DroughtNetV2 + physics-feature injection at the post-Mamba fusion point.
 
@@ -354,10 +353,10 @@ class DroughtNetV2PhysicsFusion(DroughtNetV2):
         # Build backbone with only the 31 base channels
         import copy
         base_cfg = copy.copy(cfg)
-        base_cfg.total_in_channels = 31
+        base_cfg.in_channels = 31
         super().__init__(base_cfg)
 
-        d = cfg.enc_block1_out   # 32
+        d = cfg.feat_channels   # 32
         self.phys_proj = nn.Sequential(
             nn.Linear(self.N_PHYS, d),
             nn.GELU(),
@@ -394,7 +393,7 @@ def _smoke_test():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Device: {device}")
 
-    model = DroughtNetV2(cfg).to(device)
+    model = DroughtMamba(cfg).to(device)
 
     n_params = sum(p.numel() for p in model.parameters())
     print(f"Parameters (Steps 1-5): {n_params:,}")
@@ -404,7 +403,7 @@ def _smoke_test():
             torch.cuda.reset_peak_memory_stats(device)
             torch.cuda.synchronize()
 
-        x = torch.randn(B, cfg.total_in_channels, cfg.seq_len,
+        x = torch.randn(B, cfg.in_channels, cfg.seq_len,
                         cfg.spatial_h, cfg.spatial_w, device=device)
         # ch 13-16 should be in [0,1] range (one-hot + SMP); use realistic values
         x[:, 13:17, :, :, :] = torch.rand_like(x[:, 13:17, :, :, :])

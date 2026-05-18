@@ -121,8 +121,10 @@ handle() {
         ;;
 
     /results)
-        # Pull best results from most recent multiseed log
-        MS_LOG=$(ls -t "${PROJECT_DIR}/jobs/logs/multiseed"*.out 2>/dev/null | head -1)
+        # Pull best results from most recent train_multiseed log
+        MS_LOG=$(ls -t "${PROJECT_DIR}/jobs/logs/train_multiseed"*.out 2>/dev/null | head -1)
+        # fallback for old naming
+        [[ -z "$MS_LOG" ]] && MS_LOG=$(ls -t "${PROJECT_DIR}/jobs/logs/multiseed"*.out 2>/dev/null | head -1)
         TR_LOG=$(ls -t "${PROJECT_DIR}/jobs/logs/train"*.out 2>/dev/null | head -1)
 
         MSG="📊 <b>Current Best Results</b>"

@@ -145,7 +145,7 @@ class DroughtDataset(Dataset):
         self.noise_std      = cfg.aug_noise_std
         self.ch_drop_prob   = cfg.aug_channel_drop_prob
         self.n_dynamic      = cfg.in_channels   # 26 — only these get augmented
-        self.use_drought_hist = cfg.use_drought_hist  # EXP-02: zero ch 13-16
+        self.drought_history = cfg.drought_history  # EXP-02: zero ch 13-16
         self.hflip_aug        = cfg.hflip_aug         # EXP-05: horizontal flip
 
     def __len__(self) -> int:
@@ -234,7 +234,7 @@ class DroughtDataset(Dataset):
         y_cls_grid[vr, vc] = y_cls_land.astype(np.int64)
 
         # ── 11. Ablation: zero drought-history channels (EXP-02) ─────────────
-        if not self.use_drought_hist:
+        if not self.drought_history:
             x_out[13:17] = 0.0
 
         # ── 12. Training augmentation ─────────────────────────────────────────
@@ -566,9 +566,9 @@ class TCStreamDroughtDataset(DroughtDataset):
 def load_tc_stream_data(cfg: CRISPConfig) -> Dict:
     """
     Load TCStreamDroughtDataset for train/val/test.
-    Sets cfg.total_in_channels = 25 in-place (removes 6 TC channels from per-pixel x).
+    Sets cfg.in_channels = 25 in-place (removes 6 TC channels from per-pixel x).
     """
-    cfg.total_in_channels = 25   # 31 - 6 TC channels
+    cfg.in_channels = 25   # 31 - 6 TC channels
 
     npz_path = cfg.npz_path
     if not os.path.isabs(npz_path):

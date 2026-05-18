@@ -26,8 +26,8 @@ import torch.nn.functional as F
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from config import CRISPConfig
-from models.v2_drought_net import DroughtNetV2
-from utils.dataset import DroughtDataset
+from models.drought_mamba import DroughtMamba
+from data.dataset import DroughtDataset
 
 ONSET_JSON = "onset_eval_pairs.json"
 V3_CKPTS = {
@@ -41,7 +41,7 @@ OUT = Path("experiments/onset_detection_maps.png")
 
 def build_cfg(lead):
     cfg = CRISPConfig()
-    cfg.use_two_stream = True; cfg.use_patch_transformer = False; cfg.use_hilbert_spatial = False
+    cfg.dual_stream = True; cfg.patch_spatial = False; cfg.spatial_mamba = False
     cfg.lead = lead
     return cfg
 
@@ -74,7 +74,7 @@ def main():
         ds = DroughtDataset(cfg.npz_path, cfg, "test")
         datasets[L] = ds
         t2i[L] = {int(t): i for i, t in enumerate(ds.valid_t)}
-        m = DroughtNetV2(cfg).to(device)
+        m = DroughtMamba(cfg).to(device)
         ck = torch.load(V3_CKPTS[L], map_location=device, weights_only=False)
         m.load_state_dict(ck["model_state"]); m.eval()
         models[L] = m

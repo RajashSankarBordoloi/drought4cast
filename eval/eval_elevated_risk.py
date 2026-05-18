@@ -30,8 +30,8 @@ import torch.nn.functional as F
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from config import CRISPConfig
-from models.v2_drought_net import DroughtNetV2
-from utils.dataset import DroughtDataset
+from models.drought_mamba import DroughtMamba
+from data.dataset import DroughtDataset
 
 LEADS  = [1, 2, 3]
 SEEDS  = [42, 43, 44, 45, 46]
@@ -53,9 +53,9 @@ def ckpt_path(lead: int, seed: int) -> str:
 
 def build_cfg(lead: int) -> CRISPConfig:
     cfg = CRISPConfig()
-    cfg.use_two_stream        = True
-    cfg.use_patch_transformer = False
-    cfg.use_hilbert_spatial   = False
+    cfg.dual_stream = True
+    cfg.patch_spatial = False
+    cfg.spatial_mamba = False
     cfg.lead = lead
     return cfg
 
@@ -142,7 +142,7 @@ def main():
         for seed in SEEDS:
             path = ckpt_path(lead, seed)
             cfg  = build_cfg(lead)
-            model = DroughtNetV2(cfg).to(device)
+            model = DroughtMamba(cfg).to(device)
             ck    = torch.load(path, map_location=device, weights_only=False)
             model.load_state_dict(ck["model_state"])
             model.eval()

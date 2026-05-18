@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-# multiseed_train.py
+# train_multiseed.py
 
 """
-5-seed training and evaluation for droughtmamba2.0.
+5-seed training and evaluation for drought4cast.
 
 Runs the full train → test-evaluate cycle N times with different seeds,
 then reports mean ± std for all metrics.
 
 Usage:
-    python multiseed_train.py [--lead {1,2,3}] [--seeds 42 43 44 45 46]
+    python train_multiseed.py [--lead {1,2,3}] [--seeds 42 43 44 45 46]
                               [--device cuda|cpu] [--no_amp]
 """
 from __future__ import annotations
@@ -26,41 +26,37 @@ import torch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from config import CRISPConfig
-from utils.reproducibility import seed_everything
-from utils.dataset import load_data
-from models.crisp_st_model import CRISPSTDroughtNet
-from models.mamba_drought_net import MambaDroughtNet
-from models.v2_drought_net import DroughtNetV2
+from training.utils import seed_everything
+from data.dataset import load_data
+from models.drought_mamba import DroughtMamba
 from training.trainer import Trainer
 from training.metrics import compute_all_metrics
-from utils.temperature_scaling import fit_temperature, apply_temperature
-from utils.threshold_opt import fit_sev_threshold
+from data.calibration import fit_temperature, apply_temperature
+from data.threshold import fit_sev_threshold
 
 
 def _build_model(backbone: str, cfg: CRISPConfig):
-    if backbone == "mamba":
-        return MambaDroughtNet(cfg)
-    if backbone == "v2":
-        return DroughtNetV2(cfg)
-    if backbone == "v2_no_patch":
-        cfg.use_patch_transformer = False
-        return DroughtNetV2(cfg)
-    if backbone == "v3_temporal":
-        cfg.use_patch_transformer = False
-        cfg.use_two_stream = True
-        cfg.use_hilbert_spatial = False
-        return DroughtNetV2(cfg)
-    if backbone == "v3_spatial":
-        cfg.use_patch_transformer = False
-        cfg.use_two_stream = False
-        cfg.use_hilbert_spatial = True
-        return DroughtNetV2(cfg)
-    if backbone == "v3_full":
-        cfg.use_patch_transformer = False
-        cfg.use_two_stream = True
-        cfg.use_hilbert_spatial = True
-        return DroughtNetV2(cfg)
-    return CRISPSTDroughtNet(cfg)
+    if backbone == "mamba_patch":
+        return DroughtMamba(cfg)
+    if backbone == "mamba_single":
+        cfg.patch_spatial = False
+        return DroughtMamba(cfg)
+    if backbone == "mamba_dual":
+        cfg.patch_spatial = False
+        cfg.dual_stream = True
+        cfg.spatial_mamba = False
+        return DroughtMamba(cfg)
+    if backbone == "mamba_spatial":
+        cfg.patch_spatial = False
+        cfg.dual_stream = False
+        cfg.spatial_mamba = True
+        return DroughtMamba(cfg)
+    if backbone == "mamba_full":
+        cfg.patch_spatial = False
+        cfg.dual_stream = True
+        cfg.spatial_mamba = True
+        return DroughtMamba(cfg)
+    raise ValueError(f"Unknown backbone: {backbone}")
 
 
 def run_one_seed(seed: int, cfg: CRISPConfig, backbone: str = "convgru") -> dict:
@@ -203,10 +199,10 @@ def print_summary(agg: dict, elapsed_min: float):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--backbone", type=str, default="convgru",
-                        choices=["convgru", "mamba", "v2", "v2_no_patch",
-                                 "v3_temporal", "v3_spatial", "v3_full"],
-                        help="Temporal backbone (default: convgru)")
+    parser.add_argument("--backbone", type=str, default="mamba_dual",
+                        choices=["mamba_dual", "mamba_single", "mamba_patch",
+                                 "mamba_spatial", "mamba_full"],
+                        help="Temporal backbone (default: mamba_dual)")
     parser.add_argument("--lead",    type=int, default=1, choices=[1, 2, 3])
     parser.add_argument("--seeds",   type=int, nargs="+",
                         default=[42, 43, 44, 45, 46])
@@ -218,12 +214,12 @@ def main():
 
     timestamp  = datetime.now().strftime("%Y%m%d_%H%M%S")
     summary_dir = os.path.join(
-        "logs", f"multiseed_{args.backbone}_lead{args.lead}_{timestamp}"
+        "logs", f"train_multiseed_{args.backbone}_lead{args.lead}_{timestamp}"
     )
     os.makedirs(summary_dir, exist_ok=True)
 
     print("=" * 65)
-    print(f"  droughtmamba2.0 multi-seed  |  backbone={args.backbone}  "
+    print(f"  drought4cast multi-seed  |  backbone={args.backbone}  "
           f"lead={args.lead}  seeds={args.seeds}")
     print("=" * 65)
 

@@ -5,7 +5,7 @@ Spatiotemporal deep learning for monthly agricultural drought severity forecasti
 Forecasts 3-class drought severity (ND / MOD / SEV) at 0.25° resolution using gridded
 land-surface and atmospheric predictors (1981–2022), with calibrated probabilistic output.
 
-## Key results (v3_temporal, 5-seed, test set 2016–2022)
+## Key results (mamba_dual, 5-seed, test set 2016–2022)
 
 | Lead | HSS | CRPSS (calibrated) | AUC P(SEV) | onset_recall @ thr=0.20 |
 |------|-----|--------------------|------------|-------------------------|
@@ -38,32 +38,39 @@ climatology at lead=1). HSS (argmax) is reported for baseline comparability.
 drought4cast/
 ├── config.py                  central hyperparameter config (CRISPConfig)
 ├── train.py                   single-seed training entry point
-├── multiseed_train.py         5-seed sweep entry point
-├── evaluate.py                test-set evaluation
-├── eval_elevated_risk.py      5-seed × 3-lead AUC / elevated-risk evaluation
-├── eval_zone_risk.py          per-agroclimatic zone AUC breakdown
-├── threshold_recalibration.py threshold sweep diagnostic
-├── submit.sh                  SLURM job submission wrapper
+├── train_multiseed.py         5-seed sweep entry point
 ├── models/
-│   ├── v2_drought_net.py      DroughtNetV2 — final model (encoder + temporal Mamba + decoder)
+│   ├── drought_mamba.py       DroughtMamba — final model (encoder + temporal Mamba + decoder)
 │   ├── encoder.py             DepthwiseSeparableBlock, SqueezeExcitation
-│   ├── temporal_mamba.py      two-stream Kalman-fusion Mamba SSM
-│   ├── mamba_drought_net.py   SpatialMambaLayer
+│   ├── mamba_block.py         TemporalMambaBlock, SpatialMambaLayer
 │   ├── decoder.py             spatial decoder head
 │   └── global_state.py        global hydrological state GRU
+├── data/
+│   ├── dataset.py             DroughtDataset, MultiTaskDroughtDataset
+│   ├── calibration.py         post-hoc temperature scaling
+│   └── threshold.py           operating threshold search
 ├── training/
 │   ├── trainer.py             training loop (warmup + cosine LR, AMP, early stopping)
-│   └── metrics.py             HSS, macro-F1, f1_sev, recall_sev, CRPSS
-├── losses/
-│   └── drought_losses.py      asymmetric focal + ordinal/RPS loss
-├── utils/
-│   ├── dataset.py             DroughtDataset, TCStreamDroughtDataset
-│   ├── temperature_scaling.py post-hoc calibration (per-seed temperature T)
-│   ├── threshold_opt.py       operating threshold search
-│   └── reproducibility.py     seed fixing
-├── preprocessing/
-│   └── preprocess.py          raw .nc → preprocessed_data_seq_len_6.npz
-├── visualization/             plotting utilities
+│   ├── metrics.py             HSS, macro-F1, f1_sev, recall_sev, CRPSS
+│   ├── losses.py              asymmetric focal + ordinal/RPS loss
+│   └── utils.py               seed fixing, misc
+├── eval/
+│   ├── eval_elevated_risk.py  5-seed × 3-lead AUC / elevated-risk evaluation
+│   ├── eval_zone_risk.py      per-agroclimatic zone AUC breakdown
+│   ├── threshold_sweep.py     threshold sweep diagnostic
+│   └── eval_onset.py          V5-vs-mamba_dual onset diagnostic (V5 archived)
+├── viz/
+│   ├── utils.py               shared map plotting helpers
+│   ├── lead_comparison.py     3-lead side-by-side maps
+│   ├── drought_maps.py        per-month drought class maps
+│   ├── all_months.py          all-months test visualization
+│   ├── onset_maps.py          P(SEV) onset detection maps
+│   ├── skill_maps.py          per-pixel HSS/recall_sev (stub)
+│   ├── reliability.py         reliability diagrams (stub)
+│   └── zone_risk.py           zone-level AUC breakdown (stub)
+├── scripts/
+│   ├── generate_predictions.py  single-seed inference → .npz
+│   └── verify_data.py           dataset integrity checks
 ├── tests/                     unit tests
 ├── data/                      raw/ and processed/ — gitignored
 ├── checkpoints/               model weights — gitignored
@@ -81,7 +88,7 @@ export MKL_THREADING_LAYER=GNU
 ## Preprocessing
 
 ```bash
-python preprocessing/preprocess.py
+python data/preprocess.py
 ```
 
 Reads `data/raw/*.nc` and writes `data/processed/preprocessed_data_seq_len_6.npz`.
@@ -90,24 +97,22 @@ Reads `data/raw/*.nc` and writes `data/processed/preprocessed_data_seq_len_6.npz
 
 Single seed:
 ```bash
-python train.py --backbone v3_temporal --lead 1 --seed 42
+python train.py --backbone mamba_dual --lead 1 --seed 42
 ```
 
 5-seed sweep via SLURM:
 ```bash
-./submit.sh python multiseed_train.py --lead 1
+./submit.sh python train_multiseed.py --lead 1
 ```
+
+Available backbones: `mamba_dual` (final model), `mamba_single`, `mamba_patch`,
+`mamba_spatial`, `mamba_full`.
 
 ## Evaluation
 
-Test-set metrics:
-```bash
-python evaluate.py --backbone v3_temporal --lead 1
-```
-
 Elevated-risk AUC (5-seed × 3-lead):
 ```bash
-./submit.sh python eval_elevated_risk.py
+./submit.sh python eval/eval_elevated_risk.py
 ```
 
 ## Target variable

@@ -34,7 +34,7 @@ import matplotlib.pyplot as plt
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from visualization.vis_utils import (
+from viz.utils import (
     apply_mask,
     classify_drought,
     get_drought_cmap,

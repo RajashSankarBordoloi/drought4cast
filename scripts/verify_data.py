@@ -30,7 +30,7 @@ import numpy as np
 import torch
 
 from config import CRISPConfig
-from utils.dataset import DroughtDataset, load_data
+from data.dataset import DroughtDataset, load_data
 
 PASS = "PASS"
 FAIL = "FAIL"

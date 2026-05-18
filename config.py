@@ -1,7 +1,7 @@
 # config.py
 
 """
-Central Configuration for droughtmamba2.0.
+Central Configuration for drought4cast.
 All hyperparameters in one place — no magic numbers elsewhere.
 
 Task: 3-class drought severity classification (SEV / MOD / ND)
@@ -32,9 +32,7 @@ class CRISPConfig:
     #
     # Augmentation applies ONLY to ch 0-12 (z-scored spatial).
     # ch 13-16 (one-hot + SMP) and ch 17-30 (broadcast + coords) are never augmented.
-    in_channels: int = 27        # dynamic channels (0-26)
-    coord_channels: int = 4      # static coordinate channels (27-30)
-    total_in_channels: int = 31  # in_channels + coord_channels
+    in_channels: int = 31         # total input channels fed to model (27 dynamic + 4 coord)
 
     spatial_h: int = 129
     spatial_w: int = 135
@@ -44,21 +42,21 @@ class CRISPConfig:
     lon_max: float = 100.0
 
     # -- Encoder ------------------------------------------------------------
-    enc_block1_out: int = 32
-    enc_block2_out: int = 64
-    enc_groups: int = 8
+    feat_channels: int = 32
+    fuse_channels: int = 64
+    norm_groups: int = 8
     # 3 = default (confirmed better than 1×1 in v2 ablation)
     # 1 = EXP-04: re-test whether 3×3 smears SEV hotspots at feat_proj stage
-    enc_block1_dw_kernel: int = 3
-    # Ablation: set False to skip PatchSpatialTransformer (temporal Mamba only)
-    use_patch_transformer: bool = True
+    feat_dw_kernel: int = 3
+    # Ablation: set False to skip PatchTransformer (temporal Mamba only)
+    patch_spatial: bool = True
     # EXP-01: set False to zero persist_proj output (tests if encoder has real signal)
-    use_persist_proj: bool = True
+    persist_branch: bool = True
     # EXP-02: set False to zero drought-history channels 13-16 (meteorology-only test)
-    use_drought_hist: bool = True
+    drought_history: bool = True
     # v3 flags
-    use_two_stream: bool = False      # two-stream temporal Mamba with Kalman fusion
-    use_hilbert_spatial: bool = False # bidirectional Hilbert spatial Mamba
+    dual_stream: bool = False      # two-stream temporal Mamba with Kalman fusion
+    spatial_mamba: bool = False    # bidirectional Hilbert spatial Mamba
     # EXP-03: TC stream lookback length (months before t, inclusive)
     tc_stream_len: int = 12
 

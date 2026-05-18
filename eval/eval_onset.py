@@ -28,9 +28,13 @@ from matplotlib.colors import ListedColormap
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from config import CRISPConfig
-from models.v2_drought_net import DroughtNetV2
-from models.v5_lead_conditioned import build_v5
-from utils.dataset import DroughtDataset, MultiTaskDroughtDataset
+from models.drought_mamba import DroughtMamba
+try:
+    from models.v5_lead_conditioned import build_v5
+    _V5_AVAILABLE = True
+except ImportError:
+    _V5_AVAILABLE = False
+from data.dataset import DroughtDataset, MultiTaskDroughtDataset
 
 
 ONSET_JSON = "onset_eval_pairs.json"
@@ -48,9 +52,9 @@ OUT_PNG  = OUT_DIR / "onset_v5_vs_v3temporal.png"
 
 def build_v3_cfg() -> CRISPConfig:
     cfg = CRISPConfig()
-    cfg.use_two_stream        = True
-    cfg.use_patch_transformer = False
-    cfg.use_hilbert_spatial   = False
+    cfg.dual_stream = True
+    cfg.patch_spatial = False
+    cfg.spatial_mamba = False
     return cfg
 
 
@@ -145,6 +149,11 @@ def main():
         v3_t_to_idx[L] = {int(t): i for i, t in enumerate(ds.valid_t)}
 
     # ── Load V5 (composite-best checkpoint) ───────────────────────────────────
+    if not _V5_AVAILABLE:
+        raise RuntimeError(
+            "models/v5_lead_conditioned.py not found — V5 is a failed experiment "
+            "archived outside this repo. Cannot run onset diagnostic."
+        )
     v5_model = build_v5(v5_cfg, use_climate_stream=True, tc_gate_init=-3.0).to(device)
     ckpt5    = torch.load(V5_CKPT, map_location=device, weights_only=False)
     v5_model.load_state_dict(ckpt5["model_state"])
@@ -157,7 +166,7 @@ def main():
     for L, path in V3_CKPTS.items():
         cfg_L = build_v3_cfg()
         cfg_L.lead = L
-        m = DroughtNetV2(cfg_L).to(device)
+        m = DroughtMamba(cfg_L).to(device)
         ck = torch.load(path, map_location=device, weights_only=False)
         m.load_state_dict(ck["model_state"])
         m.eval()
