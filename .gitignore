@@ -21,6 +21,14 @@ archive/tier1_tier2_results/
 archive/old_codebase/
 *.pt
 
+# ── Reference PDFs and compiled reports ──────────────────────
+references/
+reports/*.pdf
+*.pdf
+
+# ── Notebooks (with embedded outputs) ────────────────────────
+notebooks/
+
 # ── Python ───────────────────────────────────────────────────
 __pycache__/
 *.py[cod]
