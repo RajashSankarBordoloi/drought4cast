@@ -29,6 +29,15 @@ reports/*.pdf
 # ── Notebooks (with embedded outputs) ────────────────────────
 notebooks/
 
+# ── Archive (dead experiment code — local only) ───────────────
+archive/
+
+# ── Credentials / bot scripts ─────────────────────────────────
+jobs/bot.sh
+
+# ── Stale package remnants ───────────────────────────────────
+utils/__init__.py
+
 # ── Python ───────────────────────────────────────────────────
 __pycache__/
 *.py[cod]
