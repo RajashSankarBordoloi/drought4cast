@@ -57,8 +57,8 @@ def main():
     # Load model
     model = ConvLSTMBaseline(cfg).to(device)
     ckpt = torch.load(os.path.join(args.ckpt_dir, "best_model.pt"),
-                      map_location=device)
-    model.load_state_dict(ckpt["model_state_dict"])
+                      map_location=device, weights_only=False)
+    model.load_state_dict(ckpt["model_state"])
     model.eval()
 
     # Apply temperature
