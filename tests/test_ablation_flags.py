@@ -56,15 +56,18 @@ def test_seq_len_3(base_cfg):
     base_cfg.seq_len = 3
     ds = DroughtDataset(NPZ, base_cfg, "test")
     x, y = ds[0]
-    assert x.shape == (31, 3, 129, 135), f"Expected (31,3,129,135), got {x.shape}"
-    assert y.shape == (129, 135), f"Expected (129,135), got {y.shape}"
+    assert x.shape == (base_cfg.in_channels, 3, base_cfg.spatial_h, base_cfg.spatial_w), \
+        f"Expected ({base_cfg.in_channels},3,{base_cfg.spatial_h},{base_cfg.spatial_w}), got {x.shape}"
+    assert y.shape == (base_cfg.spatial_h, base_cfg.spatial_w), \
+        f"Expected ({base_cfg.spatial_h},{base_cfg.spatial_w}), got {y.shape}"
 
 
 def test_seq_len_12(base_cfg):
     base_cfg.seq_len = 12
     ds = DroughtDataset(NPZ, base_cfg, "test")
     x, y = ds[0]
-    assert x.shape == (31, 12, 129, 135), f"Expected (31,12,129,135), got {x.shape}"
+    assert x.shape == (base_cfg.in_channels, 12, base_cfg.spatial_h, base_cfg.spatial_w), \
+        f"Expected ({base_cfg.in_channels},12,{base_cfg.spatial_h},{base_cfg.spatial_w}), got {x.shape}"
 
 
 def test_zeroing_does_not_affect_tc_when_month_disabled(base_cfg):
@@ -82,5 +85,5 @@ def test_ordinal_lambda_zero_via_config(base_cfg):
     targets = torch.randint(0, 3, (2, 8, 8))
     out = loss_fn(logits, targets)
     assert out["ordinal"].item() > 0, "Ordinal term is still computed but not added"
-    assert abs(out["total"].item() - out["focal"].item()) < 1e-5, \
+    assert abs(out["total"].item() - out["focal"].item()) < 1e-6, \
         "total must equal focal when ordinal_lambda=0"
