@@ -207,8 +207,6 @@ def predict_xgb_all(
         logits  : (N, 3, H, W) log-prob tensor
         targets : (N, H, W) int64 tensor
     """
-    import joblib
-
     valid_r, valid_c = ds.valid_r, ds.valid_c
     N_pix = ds.N_pix
     N     = len(ds)
@@ -223,19 +221,17 @@ def predict_xgb_all(
         X_all[i]  = extract_xgb_features(x.numpy(), valid_r, valid_c)
         y_grid[i] = y.numpy()
 
-    def predict_pixel(p: int) -> tuple[int, np.ndarray]:
-        if models[p] is None:
-            return p, np.full((N, 3), 1.0 / 3.0, dtype=np.float32)
-        return p, models[p].predict_proba(X_all[:, p, :]).astype(np.float32)
-
-    print(f"[XGBoost] Predicting {N_pix} pixel models (n_jobs={n_jobs}) ...")
-    results = joblib.Parallel(n_jobs=n_jobs, verbose=5)(
-        joblib.delayed(predict_pixel)(p) for p in range(N_pix)
-    )
-
+    # Sequential prediction — joblib parallelism causes memory leaks at inference
+    # granularity (71 samples × 4949 pixels). Sequential is fast enough (~1-2 min).
     probs_grid = np.full((N, H, W, 3), 1.0 / 3.0, dtype=np.float32)
-    for p, proba in results:
+    print(f"[XGBoost] Predicting {N_pix} pixel models (sequential) ...")
+    for p in range(N_pix):
+        if models[p] is None:
+            continue
+        proba = models[p].predict_proba(X_all[:, p, :]).astype(np.float32)
         probs_grid[:, valid_r[p], valid_c[p], :] = proba
+        if (p + 1) % 1000 == 0:
+            print(f"  {p+1}/{N_pix} pixels done")
 
     log_probs = np.log(np.clip(probs_grid, 1e-7, 1.0))
     logits  = torch.from_numpy(log_probs).permute(0, 3, 1, 2)   # (N, 3, H, W)
