@@ -122,7 +122,7 @@ def main():
     if args.no_tc_channels: cfg.tc_channels    = False
     if args.no_month_enc:   cfg.month_encoding = False
     if args.no_ordinal:     cfg.ordinal_lambda = 0.0
-    if args.seq_len:        cfg.seq_len        = args.seq_len
+    if args.seq_len is not None: cfg.seq_len = args.seq_len
 
     cfg.seed = args.seed
     seed_everything(cfg.seed)
