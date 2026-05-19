@@ -87,6 +87,14 @@ def parse_args():
                    help="EXP-05: enable horizontal flip augmentation (train only)")
     p.add_argument("--composite_ckpt",   action="store_true",
                    help="EXP-06: checkpoint on 0.5*hss + 0.5*f1_sev instead of hss")
+    p.add_argument("--no_tc_channels", action="store_true",
+                   help="A2: zero teleconnection channels 17-22 (TC indices ablation)")
+    p.add_argument("--no_month_enc",   action="store_true",
+                   help="A3: zero cyclic month encoding channels 23-26")
+    p.add_argument("--no_ordinal",     action="store_true",
+                   help="A4: set ordinal_lambda=0.0 (focal-only loss)")
+    p.add_argument("--seq_len",        type=int, default=None,
+                   help="A5: override sequence length (default=6; try 3, 9, 12)")
     return p.parse_args()
 
 
@@ -111,6 +119,10 @@ def main():
     if args.feat_proj_kernel: cfg.feat_dw_kernel = args.feat_proj_kernel
     if args.hflip_aug:        cfg.hflip_aug         = True
     if args.composite_ckpt:   cfg.composite_ckpt    = True
+    if args.no_tc_channels: cfg.tc_channels    = False
+    if args.no_month_enc:   cfg.month_encoding = False
+    if args.no_ordinal:     cfg.ordinal_lambda = 0.0
+    if args.seq_len:        cfg.seq_len        = args.seq_len
 
     cfg.seed = args.seed
     seed_everything(cfg.seed)

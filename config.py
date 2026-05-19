@@ -54,6 +54,10 @@ class CRISPConfig:
     persist_branch: bool = True
     # EXP-02: set False to zero drought-history channels 13-16 (meteorology-only test)
     drought_history: bool = True
+    # A2: set False to zero teleconnection channels 17-22 (TC indices ablation)
+    tc_channels: bool = True
+    # A3: set False to zero cyclic month encoding channels 23-26 (month enc ablation)
+    month_encoding: bool = True
     # v3 flags
     dual_stream: bool = False      # two-stream temporal Mamba with Kalman fusion
     spatial_mamba: bool = False    # bidirectional Hilbert spatial Mamba
