@@ -147,6 +147,8 @@ class DroughtDataset(Dataset):
         self.n_dynamic      = cfg.in_channels   # 26 — only these get augmented
         self.drought_history = cfg.drought_history  # EXP-02: zero ch 13-16
         self.hflip_aug        = cfg.hflip_aug         # EXP-05: horizontal flip
+        self.tc_channels    = cfg.tc_channels     # A2: zero ch 17-22
+        self.month_encoding = cfg.month_encoding  # A3: zero ch 23-26
 
     def __len__(self) -> int:
         return len(self.valid_t)
@@ -197,6 +199,9 @@ class DroughtDataset(Dataset):
                 math.sin(2.0 * math.pi * in_m / 12.0),
                 math.cos(2.0 * math.pi * in_m / 12.0),
             ]
+
+        if not self.tc_channels:    x_tc   = np.zeros_like(x_tc)
+        if not self.month_encoding: fc_enc = np.zeros_like(fc_enc); in_enc = np.zeros_like(in_enc)
 
         # Combined telecon: (sl, 10) = [6 TC + 2 fc_month + 2 in_month]
         x_tele_10 = np.concatenate([x_tc, fc_enc, in_enc], axis=1).astype(np.float32)
