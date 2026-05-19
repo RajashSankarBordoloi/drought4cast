@@ -391,7 +391,7 @@ def main():
             # Recover target month from forecast-month encoding channels 23-24
             sin_m = float(x[23, -1, 0, 0].item())
             cos_m = float(x[24, -1, 0, 0].item())
-            month = round((np.arctan2(sin_m, cos_m) * 6 / np.pi) % 12) + 1
+            month = (round((np.arctan2(sin_m, cos_m) * 6 / np.pi) % 12) % 12) + 1
             month_idx = int(month) - 1
             probs_land = climo[:, month_idx, 0]  # (N_pix,) P(SEV)
             psev = np.zeros((H, W), dtype=np.float32)
