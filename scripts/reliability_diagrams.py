@@ -87,10 +87,11 @@ def main():
     device = DEVICE
     print(f"Device: {device}  seed={SEED}  lead={LEAD}")
 
-    cfg             = CRISPConfig()
-    cfg.lead        = LEAD
-    cfg.seed        = SEED
-    cfg.dual_stream = True
+    cfg               = CRISPConfig()
+    cfg.lead          = LEAD
+    cfg.seed          = SEED
+    cfg.dual_stream   = True
+    cfg.patch_spatial = False
 
     model = DroughtMamba(cfg).to(device)
     ckpt  = torch.load(CKPT, map_location=device, weights_only=False)

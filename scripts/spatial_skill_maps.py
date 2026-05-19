@@ -80,9 +80,10 @@ def accumulate_conf(model, test_loader, T, device) -> np.ndarray:
 
 def load_model(seed: int, lead: int, device: str):
     cfg = CRISPConfig()
-    cfg.lead        = lead
-    cfg.seed        = seed
-    cfg.dual_stream = True
+    cfg.lead          = lead
+    cfg.seed          = seed
+    cfg.dual_stream   = True
+    cfg.patch_spatial = False
 
     model = DroughtMamba(cfg).to(device)
     ckpt  = torch.load(
