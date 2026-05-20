@@ -261,6 +261,82 @@ def save_json(results: dict, out_path: Path) -> None:
     print(f"\nSaved: {out_path}")
 
 
+# ── Plotting ──────────────────────────────────────────────────────────────────
+
+LEAD_COLORS = {1: "#2166ac", 2: "#4dac26", 3: "#d6604d"}
+
+
+def plot_two_panel(json_path: Path, out_png: Path) -> None:
+    with open(json_path) as f:
+        summary = json.load(f)
+
+    fig, axes = plt.subplots(1, 2, figsize=(16, 6))
+
+    # ── Panel 1: Group importance ─────────────────────────────────────────────
+    ax = axes[0]
+    g_names = list(GROUPS.keys())
+    # Sort by lead=1 mean ΔHSS descending
+    g_order = sorted(g_names,
+                     key=lambda n: summary["1"]["groups"][n]["mean"],
+                     reverse=True)
+    y_pos   = np.arange(len(g_order))
+    bar_h   = 0.22
+    offsets = [-bar_h, 0, bar_h]
+
+    for k, lead in enumerate([1, 2, 3]):
+        means = [summary[str(lead)]["groups"][n]["mean"] for n in g_order]
+        stds  = [summary[str(lead)]["groups"][n]["std"]  for n in g_order]
+        ax.barh(y_pos + offsets[k], means, height=bar_h,
+                xerr=stds, capsize=3,
+                color=LEAD_COLORS[lead], label=f"Lead {lead}",
+                error_kw={"elinewidth": 1.2})
+
+    ax.set_yticks(y_pos)
+    ax.set_yticklabels([GROUP_LABELS[n] for n in g_order], fontsize=9)
+    ax.axvline(0, color="black", linewidth=0.8, linestyle="--")
+    ax.set_xlabel("ΔHSS (baseline − permuted)", fontsize=10)
+    ax.set_title("Group-level permutation importance", fontsize=11, fontweight="bold")
+    ax.legend(fontsize=9)
+    ax.grid(axis="x", alpha=0.3)
+    ax.invert_yaxis()
+
+    # ── Panel 2: Individual TC importance ────────────────────────────────────
+    ax = axes[1]
+    t_names = list(TC_CHANNELS.keys())
+    # Sort by lead=1 mean ΔHSS descending
+    t_order = sorted(t_names,
+                     key=lambda n: summary["1"]["tc"][n]["mean"],
+                     reverse=True)
+    y_pos   = np.arange(len(t_order))
+
+    for k, lead in enumerate([1, 2, 3]):
+        means = [summary[str(lead)]["tc"][n]["mean"] for n in t_order]
+        stds  = [summary[str(lead)]["tc"][n]["std"]  for n in t_order]
+        ax.barh(y_pos + offsets[k], means, height=bar_h,
+                xerr=stds, capsize=3,
+                color=LEAD_COLORS[lead], label=f"Lead {lead}",
+                error_kw={"elinewidth": 1.2})
+
+    ax.set_yticks(y_pos)
+    ax.set_yticklabels([TC_LABELS[n] for n in t_order], fontsize=9)
+    ax.axvline(0, color="black", linewidth=0.8, linestyle="--")
+    ax.set_xlabel("ΔHSS (baseline − permuted)", fontsize=10)
+    ax.set_title("Individual TC channel importance (H7)", fontsize=11, fontweight="bold")
+    ax.legend(fontsize=9)
+    ax.grid(axis="x", alpha=0.3)
+    ax.invert_yaxis()
+
+    fig.suptitle(
+        "mamba_dual permutation importance — 5-seed mean ± std\n"
+        "(higher ΔHSS = more important to model skill)",
+        fontsize=11, y=1.01
+    )
+    fig.tight_layout()
+    fig.savefig(out_png, dpi=120, bbox_inches="tight")
+    plt.close(fig)
+    print(f"Saved: {out_png}")
+
+
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser()
     p.add_argument("--n_repeats", type=int, default=3,
@@ -278,7 +354,9 @@ def main() -> None:
     results  = compute_importance(args.n_repeats, args.device)
     json_out = out_dir / "permutation_importance.json"
     save_json(results, json_out)
-    print("Done — plot not yet implemented.")
+
+    png_out  = out_dir / "permutation_importance.png"
+    plot_two_panel(json_out, png_out)
 
 
 if __name__ == "__main__":
