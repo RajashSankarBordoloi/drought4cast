@@ -149,3 +149,137 @@ def permuted_hss(model, xs: list[torch.Tensor], ys: list[torch.Tensor],
         xs_perm = _apply_permutation(xs, perm, channels)
         scores.append(eval_hss(model, xs_perm, ys, T, device))
     return float(np.mean(scores))
+
+
+# ── Computation ───────────────────────────────────────────────────────────────
+
+def compute_importance(n_repeats: int, device: str) -> dict:
+    """
+    Returns nested dict:
+      results[lead][seed] = {
+          "baseline": float,
+          "groups": {group_name: float},   # permuted HSS (NOT delta yet)
+          "tc":     {tc_name: float},
+      }
+    """
+    results: dict[int, list[dict]] = {L: [] for L in LEADS}
+
+    for lead in LEADS:
+        print(f"\n{'='*60}\nLead = {lead}\n{'='*60}")
+        cfg     = build_cfg(lead)
+        test_ds = DroughtDataset(NPZ, cfg, "test")
+        val_ds  = DroughtDataset(NPZ, cfg, "val")
+
+        print(f"  Pre-loading {len(test_ds)} test samples …", flush=True)
+        xs, ys = preload_dataset(test_ds)
+
+        for seed in SEEDS:
+            print(f"\n  seed={seed}", flush=True)
+
+            # Load model + calibration temperature
+            model = DroughtMamba(cfg).to(device)
+            ck    = torch.load(ckpt_path(seed, lead),
+                               map_location=device, weights_only=False)
+            model.load_state_dict(ck["model_state"])
+            model.eval()
+
+            val_loader = DataLoader(val_ds, batch_size=4,
+                                    shuffle=False, num_workers=0)
+            T = fit_temperature(model, val_loader, device)
+            print(f"    T={T:.3f}", flush=True)
+
+            # Baseline
+            base = eval_hss(model, xs, ys, T, device)
+            print(f"    baseline HSS = {base:.4f}", flush=True)
+
+            # Group permutations
+            group_scores: dict[str, float] = {}
+            for name, channels in GROUPS.items():
+                score = permuted_hss(model, xs, ys, T, device,
+                                     channels, n_repeats)
+                delta = base - score
+                group_scores[name] = score
+                print(f"    {name:20s}  perm_HSS={score:.4f}  ΔHSS={delta:+.4f}",
+                      flush=True)
+
+            # Individual TC permutations
+            tc_scores: dict[str, float] = {}
+            for name, channels in TC_CHANNELS.items():
+                score = permuted_hss(model, xs, ys, T, device,
+                                     channels, n_repeats)
+                delta = base - score
+                tc_scores[name] = score
+                print(f"    tc/{name:16s}  perm_HSS={score:.4f}  ΔHSS={delta:+.4f}",
+                      flush=True)
+
+            results[lead].append({
+                "seed":     seed,
+                "T":        T,
+                "baseline": base,
+                "groups":   group_scores,
+                "tc":       tc_scores,
+            })
+
+    return results
+
+
+def save_json(results: dict, out_path: Path) -> None:
+    """Compute ΔHSS stats and save to JSON."""
+    summary: dict = {}
+    for lead, seed_rows in results.items():
+        bases   = np.array([r["baseline"] for r in seed_rows])
+        g_names = list(GROUPS.keys())
+        t_names = list(TC_CHANNELS.keys())
+
+        group_delta: dict[str, dict] = {}
+        for name in g_names:
+            deltas = bases - np.array([r["groups"][name] for r in seed_rows])
+            group_delta[name] = {
+                "mean": float(deltas.mean()),
+                "std":  float(deltas.std(ddof=1) if len(deltas) > 1 else 0.0),
+                "per_seed": deltas.tolist(),
+            }
+
+        tc_delta: dict[str, dict] = {}
+        for name in t_names:
+            deltas = bases - np.array([r["tc"][name] for r in seed_rows])
+            tc_delta[name] = {
+                "mean": float(deltas.mean()),
+                "std":  float(deltas.std(ddof=1) if len(deltas) > 1 else 0.0),
+                "per_seed": deltas.tolist(),
+            }
+
+        summary[str(lead)] = {
+            "baseline_mean": float(bases.mean()),
+            "baseline_std":  float(bases.std(ddof=1) if len(bases) > 1 else 0.0),
+            "groups": group_delta,
+            "tc":     tc_delta,
+        }
+
+    with open(out_path, "w") as f:
+        json.dump(summary, f, indent=2)
+    print(f"\nSaved: {out_path}")
+
+
+def parse_args() -> argparse.Namespace:
+    p = argparse.ArgumentParser()
+    p.add_argument("--n_repeats", type=int, default=3,
+                   help="Permutations per group (default 3)")
+    p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    p.add_argument("--out_dir", default="experiments/feature_importance")
+    return p.parse_args()
+
+
+def main() -> None:
+    args    = parse_args()
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    results  = compute_importance(args.n_repeats, args.device)
+    json_out = out_dir / "permutation_importance.json"
+    save_json(results, json_out)
+    print("Done — plot not yet implemented.")
+
+
+if __name__ == "__main__":
+    main()
