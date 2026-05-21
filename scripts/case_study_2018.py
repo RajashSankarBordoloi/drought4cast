@@ -39,12 +39,11 @@ GT_NORM = BoundaryNorm([-1.5, -0.5, 0.5, 1.5, 2.5], GT_CMAP.N)
 PSEV_CMAP = "YlOrRd"
 PSEV_VMIN, PSEV_VMAX = 0.0, 0.5
 
-ROW_COLORS = ["#2166ac", "#d6604d", "#1a9850", "#333333"]
+ROW_COLORS = ["#2166ac", "#d6604d", "#1a9850"]
 ROW_LABELS = [
     "Lead 3\nFeb–Jul 2018 → Oct 2018",
     "Lead 2\nMar–Aug 2018 → Oct 2018",
     "Lead 1\nApr–Sep 2018 → Oct 2018",
-    "Observed\nOct 2018",
 ]
 COL_HEADERS = ["Ground truth (Oct 2018)", "Forecast P(SEV)", "Detection (p ≥ 0.20)"]
 LEADS = [3, 2, 1]   # row 0=lead3, row 1=lead2, row 2=lead1
@@ -233,10 +232,10 @@ def load_data() -> dict:
 # ── Figure assembly ──────────────────────────────────────────────────────────
 
 def build_figure(data: dict) -> plt.Figure:
-    """Assemble the 4×3 case study figure."""
+    """Assemble the 3×3 case study figure."""
     mask = data["mask"]
 
-    fig, axes = plt.subplots(4, 3, figsize=(12, 14))
+    fig, axes = plt.subplots(3, 3, figsize=(12, 11))
     fig.subplots_adjust(
         left=0.13, right=0.93, top=0.94, bottom=0.01,
         hspace=0.06, wspace=0.04,
@@ -244,11 +243,10 @@ def build_figure(data: dict) -> plt.Figure:
 
     im_ref = None   # AxesImage from first P(SEV) panel — used for shared colorbar
 
-    # ── Rows 0-2: lead=3, 2, 1 ────────────────────────────────────────────
     for row_i, lead in enumerate(LEADS):
         d = data[lead]
 
-        # Col 0: last observed drought state
+        # Col 0: ground truth Oct 2018
         draw_class_panel(axes[row_i, 0], data["gt_class"], mask)
 
         # Col 1: forecast P(SEV)
@@ -262,21 +260,8 @@ def build_figure(data: dict) -> plt.Figure:
         )
         annotate_metrics(axes[row_i, 2], metrics["recall"], metrics["precision"])
 
-    # ── Row 3: observed Oct 2018 ───────────────────────────────────────────
-    # Col 0: GT class map
-    draw_class_panel(axes[3, 0], data["gt_class"], mask)
-
-    # Col 1: argmax prediction (shows failure)
-    draw_argmax_panel(axes[3, 1], data[1]["pred_class"], mask, data["gt_class"])
-
-    # Col 2: detection at p≥0.20 from lead=1 (shows success)
-    metrics_obs = draw_detection_panel(
-        axes[3, 2], data[1]["probs_sev"], data["gt_class"], mask
-    )
-    annotate_metrics(axes[3, 2], metrics_obs["recall"], metrics_obs["precision"])
-
-    # ── Shared colorbar for col 1 rows 0-2 ────────────────────────────────
-    cb = fig.colorbar(im_ref, ax=axes[:3, 1], shrink=0.85, pad=0.04)
+    # ── Shared colorbar for col 1 ──────────────────────────────────────────
+    cb = fig.colorbar(im_ref, ax=axes[:, 1], shrink=0.85, pad=0.04)
     cb.set_label("P(SEV)", fontsize=9)
     cb.ax.tick_params(labelsize=8)
 
@@ -287,26 +272,24 @@ def build_figure(data: dict) -> plt.Figure:
     # ── Row spine colour bars + rotated labels ─────────────────────────────
     for row_i, (color, label) in enumerate(zip(ROW_COLORS, ROW_LABELS)):
         ax0 = axes[row_i, 0]
-        # Coloured vertical bar to the left of col 0
         ax0.add_patch(plt.Rectangle(
             (-0.055, -0.02), 0.035, 1.04,
             transform=ax0.transAxes, color=color, clip_on=False, zorder=10,
         ))
-        # Rotated row label
         ax0.text(
             -0.10, 0.5, label,
             transform=ax0.transAxes, ha="center", va="center",
             rotation=90, fontsize=8, color=color, fontweight="bold",
         )
 
-    # ── Legend (detection colours) — shown once in row 3 col 2 ───────────
+    # ── Legend on last detection panel ────────────────────────────────────
     patches = [
         mpatches.Patch(color=[0.85, 0.10, 0.10], label="TP (correct)"),
         mpatches.Patch(color=[0.40, 0.00, 0.80], label="FN (missed)"),
         mpatches.Patch(color=[1.00, 0.55, 0.00], label="FP (false alarm)"),
         mpatches.Patch(color=[0.85, 0.85, 0.85], label="Undetected"),
     ]
-    axes[3, 2].legend(
+    axes[2, 2].legend(
         handles=patches, fontsize=6, loc="lower left",
         framealpha=0.8, edgecolor="none",
     )
