@@ -45,7 +45,7 @@ ROW_LABELS = [
     "Lead 2\nMar–Aug 2018 → Oct 2018",
     "Lead 1\nApr–Sep 2018 → Oct 2018",
 ]
-COL_HEADERS = ["Ground truth (Oct 2018)", "Forecast P(SEV)", "Detection (p ≥ 0.20)"]
+COL_HEADERS = ["Ground truth (Oct 2018)", "Forecast P(SEV)", "P(SEV) distribution"]
 LEADS = [3, 2, 1]   # row 0=lead3, row 1=lead2, row 2=lead1
 
 
@@ -179,6 +179,38 @@ def annotate_metrics(ax, recall: float, precision: float) -> None:
             va="bottom")
 
 
+def draw_histogram_panel(
+    ax,
+    probs_sev: np.ndarray,
+    true_class: np.ndarray,
+    mask: np.ndarray,
+    thr: float = THR,
+) -> None:
+    """P(SEV) distribution for SEV vs non-SEV pixels with threshold line."""
+    land = mask & (true_class >= 0)
+    sev = (true_class == 0) & land
+    non_sev = (true_class != 0) & land
+
+    p_sev_pixels = probs_sev[sev]
+    p_non_sev_pixels = probs_sev[non_sev]
+
+    bins = np.linspace(0, 0.6, 25)
+    ax.hist(p_non_sev_pixels, bins=bins, density=True, alpha=0.55,
+            color="steelblue", label=f"Non-SEV (n={len(p_non_sev_pixels)})")
+    ax.hist(p_sev_pixels, bins=bins, density=True, alpha=0.75,
+            color="firebrick", label=f"SEV (n={len(p_sev_pixels)})")
+    ax.axvline(thr, color="black", linestyle="--", linewidth=1.2,
+               label=f"p = {thr}")
+
+    ax.set_xlabel("P(SEV)", fontsize=7)
+    ax.set_ylabel("Density", fontsize=7)
+    ax.tick_params(labelsize=6)
+    ax.legend(fontsize=6, framealpha=0.7, loc="upper right")
+    ax.set_xlim(0, 0.6)
+    ax.grid(axis="y", alpha=0.3, linewidth=0.5)
+    ax.spines[["top", "right"]].set_visible(False)
+
+
 # ── Data loading ─────────────────────────────────────────────────────────────
 
 def load_data() -> dict:
@@ -254,11 +286,8 @@ def build_figure(data: dict) -> plt.Figure:
         if im_ref is None:
             im_ref = im
 
-        # Col 2: detection at p≥0.20
-        metrics = draw_detection_panel(
-            axes[row_i, 2], d["probs_sev"], d["true_class"], mask
-        )
-        annotate_metrics(axes[row_i, 2], metrics["recall"], metrics["precision"])
+        # Col 2: P(SEV) histogram — SEV vs non-SEV pixel distributions
+        draw_histogram_panel(axes[row_i, 2], d["probs_sev"], d["true_class"], mask)
 
     # ── Shared colorbar for col 1 ──────────────────────────────────────────
     cb = fig.colorbar(im_ref, ax=axes[:, 1], shrink=0.85, pad=0.04)
@@ -281,18 +310,6 @@ def build_figure(data: dict) -> plt.Figure:
             transform=ax0.transAxes, ha="center", va="center",
             rotation=90, fontsize=8, color=color, fontweight="bold",
         )
-
-    # ── Legend on last detection panel ────────────────────────────────────
-    patches = [
-        mpatches.Patch(color=[0.85, 0.10, 0.10], label="TP (correct)"),
-        mpatches.Patch(color=[0.40, 0.00, 0.80], label="FN (missed)"),
-        mpatches.Patch(color=[1.00, 0.55, 0.00], label="FP (false alarm)"),
-        mpatches.Patch(color=[0.85, 0.85, 0.85], label="Undetected"),
-    ]
-    axes[2, 2].legend(
-        handles=patches, fontsize=6, loc="lower left",
-        framealpha=0.8, edgecolor="none",
-    )
 
     fig.suptitle(
         "October 2018 drought — forecasts at increasing lead times",
