@@ -104,3 +104,127 @@ def make_class_grid(
     vr, vc = np.where(mask)
     grid[vr, vc] = y_land
     return grid
+
+
+# ── Drawing helpers ─────────────────────────────────────────────────────────
+
+def draw_class_panel(ax, class_grid: np.ndarray, mask: np.ndarray) -> None:
+    """Render a 3-class drought map (SEV/MOD/ND/ocean)."""
+    disp = np.where(mask, class_grid.astype(float), -1.0)
+    ax.imshow(disp, cmap=GT_CMAP, norm=GT_NORM, origin="lower")
+    ax.axis("off")
+
+
+def draw_psev_panel(ax, probs_sev: np.ndarray, mask: np.ndarray):
+    """Render P(SEV) heatmap. Returns AxesImage (used for shared colorbar)."""
+    disp = np.where(mask, probs_sev, np.nan)
+    im = ax.imshow(disp, cmap=PSEV_CMAP, vmin=PSEV_VMIN, vmax=PSEV_VMAX, origin="lower")
+    ax.axis("off")
+    return im
+
+
+def draw_detection_panel(
+    ax,
+    probs_sev: np.ndarray,
+    true_class: np.ndarray,
+    mask: np.ndarray,
+    thr: float = THR,
+) -> dict:
+    """Render TP/FP/FN detection overlay. Returns metrics dict."""
+    H, W = mask.shape
+    land     = mask & (true_class >= 0)
+    sev      = (true_class == 0) & land
+    detected = (probs_sev >= thr) & land
+
+    rgb = np.ones((H, W, 3))
+    rgb[land]              = [0.85, 0.85, 0.85]   # undetected land (grey)
+    rgb[detected & ~sev]   = [1.00, 0.55, 0.00]   # FP (orange)
+    rgb[sev & detected]    = [0.85, 0.10, 0.10]   # TP (red)
+    rgb[sev & ~detected]   = [0.40, 0.00, 0.80]   # FN (purple)
+
+    ax.imshow(rgb, origin="lower")
+    ax.axis("off")
+    return compute_metrics(probs_sev, true_class, mask, thr)
+
+
+def draw_argmax_panel(
+    ax,
+    pred_class: np.ndarray,
+    mask: np.ndarray,
+    true_class: np.ndarray,
+) -> None:
+    """Render argmax prediction class map with argmax recall annotation."""
+    disp = np.where(mask, pred_class.astype(float), -1.0)
+    ax.imshow(disp, cmap=GT_CMAP, norm=GT_NORM, origin="lower")
+    ax.axis("off")
+
+    land = mask & (true_class >= 0)
+    sev_true = (true_class == 0) & land
+    sev_pred = (pred_class == 0) & land
+    tp = int((sev_true & sev_pred).sum())
+    fn = int((sev_true & ~sev_pred).sum())
+    recall_argmax = tp / max(tp + fn, 1)
+
+    ax.text(0.97, 0.04, f"Argmax recall = {recall_argmax:.2f}",
+            transform=ax.transAxes, fontsize=7, fontfamily="monospace",
+            ha="right", color="darkred",
+            bbox=dict(boxstyle="round,pad=0.3", fc="white", alpha=0.75, ec="none"),
+            va="bottom")
+
+
+def annotate_metrics(ax, recall: float, precision: float) -> None:
+    """Overlay recall / precision text box on a detection panel."""
+    ax.text(0.03, 0.04, f"recall = {recall:.2f}  prec = {precision:.2f}",
+            transform=ax.transAxes, fontsize=7, fontfamily="monospace",
+            bbox=dict(boxstyle="round,pad=0.3", fc="white", alpha=0.75, ec="none"),
+            va="bottom")
+
+
+# ── Data loading ─────────────────────────────────────────────────────────────
+
+def load_data() -> dict:
+    """Load all arrays needed for the case study figure.
+
+    Returns
+    -------
+    dict with keys:
+      "mask"       : (H, W) bool
+      "gt_class"   : (H, W) int8  — observed Oct 2018 drought class
+      1, 2, 3      : dicts each with:
+                       probs_sev   (H, W) float32
+                       pred_class  (H, W) int8
+                       true_class  (H, W) int8
+                       input_range str  (e.g. "Apr 2018 – Sep 2018")
+                       last_state  (H, W) int8  — class at last input month
+    """
+    raw  = np.load(RAW_NPZ, allow_pickle=False)
+    mask = raw["mask_refined"].astype(bool)
+    y_raw = raw["y"].astype(np.int8)   # (492, 4949)
+
+    with open(ONSET_JSON) as f:
+        all_pairs = json.load(f)
+    oct18_pairs = {p["lead"]: p for p in all_pairs if p["target_month"] == TARGET_MONTH}
+    assert set(oct18_pairs.keys()) == {1, 2, 3}, \
+        f"Expected Oct 2018 pairs for leads 1,2,3 — got {set(oct18_pairs.keys())}"
+
+    data: dict = {"mask": mask}
+
+    for lead in [1, 2, 3]:
+        npz   = np.load(PRED_DIR / f"predictions_v3_temporal_lead{lead}.npz",
+                        allow_pickle=True)
+        dates = npz["target_dates"]
+        matches = np.where(dates == "Oct 2018")[0]
+        assert len(matches) == 1, f"Oct 2018 not found in lead={lead} predictions"
+        idx  = int(matches[0])
+        pair = oct18_pairs[lead]
+
+        data[lead] = {
+            "probs_sev":   npz["probs_sev"][idx],        # (H, W) float32
+            "pred_class":  npz["pred_class"][idx],        # (H, W) int8
+            "true_class":  npz["true_class"][idx],        # (H, W) int8
+            "input_range": str(npz["input_ranges"][idx]),
+            "last_state":  make_class_grid(y_raw[pair["t_idx"]], mask),  # (H, W)
+        }
+
+    data["gt_class"] = data[1]["true_class"]   # same target for all leads
+    return data
