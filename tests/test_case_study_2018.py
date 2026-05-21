@@ -126,3 +126,65 @@ def test_make_class_grid_custom_fill():
     y_land = np.array([1], dtype=np.int8)
     grid = make_class_grid(y_land, mask, fill=99)
     assert grid[0, 1] == 99
+
+
+# ──────────────────────────────────────────────
+# Drawing function smoke tests
+# Imports are lazy (inside functions) so Task 1 tests remain green during Task 3.
+# ──────────────────────────────────────────────
+
+@pytest.fixture
+def tiny_arrays():
+    """5×5 synthetic data for drawing smoke tests."""
+    mask = np.ones((5, 5), dtype=bool)
+    mask[0, 0] = False   # one ocean pixel
+    tc = np.array([
+        [-1, 0, 1, 2, 2],
+        [ 0, 0, 1, 2, 2],
+        [ 0, 1, 2, 2, 2],
+        [ 2, 2, 2, 2, 2],
+        [ 2, 2, 2, 2, 2],
+    ], dtype=np.int8)
+    probs = np.random.default_rng(0).uniform(0, 0.6, (5, 5)).astype(np.float32)
+    return {"mask": mask, "true_class": tc, "probs_sev": probs}
+
+
+def test_draw_class_panel_smoke(tiny_arrays):
+    from scripts.case_study_2018 import draw_class_panel
+    fig, ax = plt.subplots()
+    draw_class_panel(ax, tiny_arrays["true_class"], tiny_arrays["mask"])
+    plt.close(fig)
+
+
+def test_draw_psev_panel_smoke(tiny_arrays):
+    from scripts.case_study_2018 import draw_psev_panel
+    fig, ax = plt.subplots()
+    im = draw_psev_panel(ax, tiny_arrays["probs_sev"], tiny_arrays["mask"])
+    assert im is not None, "draw_psev_panel must return AxesImage"
+    plt.close(fig)
+
+
+def test_draw_detection_panel_returns_metrics(tiny_arrays):
+    from scripts.case_study_2018 import draw_detection_panel
+    fig, ax = plt.subplots()
+    m = draw_detection_panel(
+        ax, tiny_arrays["probs_sev"], tiny_arrays["true_class"], tiny_arrays["mask"]
+    )
+    plt.close(fig)
+    for key in ("recall", "precision", "tp", "fp", "fn"):
+        assert key in m, f"Missing key in detection panel metrics: {key}"
+
+
+def test_draw_argmax_panel_smoke(tiny_arrays):
+    from scripts.case_study_2018 import draw_argmax_panel
+    pred = (tiny_arrays["probs_sev"] < 0.3).astype(np.int8) * 2   # mostly ND
+    fig, ax = plt.subplots()
+    draw_argmax_panel(ax, pred, tiny_arrays["mask"], tiny_arrays["true_class"])
+    plt.close(fig)
+
+
+def test_annotate_metrics_smoke(tiny_arrays):
+    from scripts.case_study_2018 import annotate_metrics
+    fig, ax = plt.subplots()
+    annotate_metrics(ax, recall=0.42, precision=0.17)
+    plt.close(fig)
