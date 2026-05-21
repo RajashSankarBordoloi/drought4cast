@@ -228,3 +228,109 @@ def load_data() -> dict:
 
     data["gt_class"] = data[1]["true_class"]   # same target for all leads
     return data
+
+
+# ── Figure assembly ──────────────────────────────────────────────────────────
+
+def build_figure(data: dict) -> plt.Figure:
+    """Assemble the 4×3 case study figure."""
+    mask = data["mask"]
+
+    fig, axes = plt.subplots(4, 3, figsize=(12, 14))
+    fig.subplots_adjust(
+        left=0.13, right=0.93, top=0.94, bottom=0.01,
+        hspace=0.06, wspace=0.04,
+    )
+
+    im_ref = None   # AxesImage from first P(SEV) panel — used for shared colorbar
+
+    # ── Rows 0-2: lead=3, 2, 1 ────────────────────────────────────────────
+    for row_i, lead in enumerate(LEADS):
+        d = data[lead]
+
+        # Col 0: last observed drought state
+        draw_class_panel(axes[row_i, 0], d["last_state"], mask)
+
+        # Col 1: forecast P(SEV)
+        im = draw_psev_panel(axes[row_i, 1], d["probs_sev"], mask)
+        if im_ref is None:
+            im_ref = im
+
+        # Col 2: detection at p≥0.20
+        metrics = draw_detection_panel(
+            axes[row_i, 2], d["probs_sev"], d["true_class"], mask
+        )
+        annotate_metrics(axes[row_i, 2], metrics["recall"], metrics["precision"])
+
+    # ── Row 3: observed Oct 2018 ───────────────────────────────────────────
+    # Col 0: GT class map
+    draw_class_panel(axes[3, 0], data["gt_class"], mask)
+
+    # Col 1: argmax prediction (shows failure)
+    draw_argmax_panel(axes[3, 1], data[1]["pred_class"], mask, data["gt_class"])
+
+    # Col 2: detection at p≥0.20 from lead=1 (shows success)
+    metrics_obs = draw_detection_panel(
+        axes[3, 2], data[1]["probs_sev"], data["gt_class"], mask
+    )
+    annotate_metrics(axes[3, 2], metrics_obs["recall"], metrics_obs["precision"])
+
+    # ── Shared colorbar for col 1 rows 0-2 ────────────────────────────────
+    cb = fig.colorbar(im_ref, ax=axes[:3, 1], shrink=0.85, pad=0.04)
+    cb.set_label("P(SEV)", fontsize=9)
+    cb.ax.tick_params(labelsize=8)
+
+    # ── Column headers ─────────────────────────────────────────────────────
+    for col_i, header in enumerate(COL_HEADERS):
+        axes[0, col_i].set_title(header, fontsize=10, fontweight="bold", pad=6)
+
+    # ── Row spine colour bars + rotated labels ─────────────────────────────
+    for row_i, (color, label) in enumerate(zip(ROW_COLORS, ROW_LABELS)):
+        ax0 = axes[row_i, 0]
+        # Coloured vertical bar to the left of col 0
+        ax0.add_patch(plt.Rectangle(
+            (-0.055, -0.02), 0.035, 1.04,
+            transform=ax0.transAxes, color=color, clip_on=False, zorder=10,
+        ))
+        # Rotated row label
+        ax0.text(
+            -0.10, 0.5, label,
+            transform=ax0.transAxes, ha="center", va="center",
+            rotation=90, fontsize=8, color=color, fontweight="bold",
+        )
+
+    # ── Legend (detection colours) — shown once in row 3 col 2 ───────────
+    patches = [
+        mpatches.Patch(color=[0.85, 0.10, 0.10], label="TP (correct)"),
+        mpatches.Patch(color=[0.40, 0.00, 0.80], label="FN (missed)"),
+        mpatches.Patch(color=[1.00, 0.55, 0.00], label="FP (false alarm)"),
+        mpatches.Patch(color=[0.85, 0.85, 0.85], label="Undetected"),
+    ]
+    axes[3, 2].legend(
+        handles=patches, fontsize=6, loc="lower left",
+        framealpha=0.8, edgecolor="none",
+    )
+
+    fig.suptitle(
+        "October 2018 drought — forecasts at increasing lead times",
+        fontsize=12, y=0.97,
+    )
+
+    return fig
+
+
+# ── Entry point ──────────────────────────────────────────────────────────────
+
+def main() -> None:
+    OUT.parent.mkdir(exist_ok=True)
+    print("Loading data…")
+    data = load_data()
+    print("Building figure…")
+    fig = build_figure(data)
+    fig.savefig(OUT, dpi=300, bbox_inches="tight")
+    plt.close(fig)
+    print(f"Saved: {OUT}")
+
+
+if __name__ == "__main__":
+    main()
