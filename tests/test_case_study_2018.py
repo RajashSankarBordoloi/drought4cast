@@ -62,6 +62,7 @@ def test_compute_metrics_ignores_ocean(small_mask):
     # No valid land SEV pixels → recall undefined, should not crash and tp+fn=0
     assert m["tp"] == 0
     assert m["fn"] == 0
+    assert m["recall"] == pytest.approx(0.0), "recall should be 0.0 when no SEV pixels"
 
 
 def test_compute_metrics_partial(small_mask):
@@ -87,7 +88,7 @@ def test_compute_metrics_partial(small_mask):
 def test_compute_metrics_returns_required_keys(small_mask, all_nd_true_class):
     """Return dict must have all required keys."""
     probs_sev = np.zeros((5, 5))
-    m = compute_metrics(probs_sev, all_nd_true_class, small_mask)
+    m = compute_metrics(probs_sev, all_nd_true_class, small_mask, thr=0.20)
     for key in ("recall", "precision", "tp", "fp", "fn"):
         assert key in m, f"Missing key: {key}"
 
@@ -102,6 +103,7 @@ def test_make_class_grid_round_trip():
         [True,  False],
         [False, True ],
     ])
+    # np.where(mask) returns [(0,0),(1,1)] in row-major order, so y_land[0]→grid[0,0], y_land[1]→grid[1,1]
     y_land = np.array([0, 2], dtype=np.int8)   # 2 land pixels
     grid = make_class_grid(y_land, mask)
     assert grid[0, 0] == 0, "Top-left land pixel should be SEV (0)"
