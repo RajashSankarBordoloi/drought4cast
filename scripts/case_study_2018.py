@@ -46,7 +46,7 @@ ROW_LABELS = [
     "Lead 1\nApr–Sep 2018 → Oct 2018",
     "Observed\nOct 2018",
 ]
-COL_HEADERS = ["Last observed state", "Forecast P(SEV)", "Detection (p ≥ 0.20)"]
+COL_HEADERS = ["Ground truth (Oct 2018)", "Forecast P(SEV)", "Detection (p ≥ 0.20)"]
 LEADS = [3, 2, 1]   # row 0=lead3, row 1=lead2, row 2=lead1
 
 
@@ -249,7 +249,7 @@ def build_figure(data: dict) -> plt.Figure:
         d = data[lead]
 
         # Col 0: last observed drought state
-        draw_class_panel(axes[row_i, 0], d["last_state"], mask)
+        draw_class_panel(axes[row_i, 0], data["gt_class"], mask)
 
         # Col 1: forecast P(SEV)
         im = draw_psev_panel(axes[row_i, 1], d["probs_sev"], mask)
