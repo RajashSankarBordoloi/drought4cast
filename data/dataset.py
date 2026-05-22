@@ -170,6 +170,12 @@ class DroughtDataset(Dataset):
                     f"cascade has {len(self._cascade_preds)} samples, "
                     f"dataset has {len(self.valid_t)}"
                 )
+            expected_shape = (3, self.H, self.W)
+            if self._cascade_preds.shape[1:] != expected_shape:
+                raise ValueError(
+                    f"Cascade spatial shape mismatch for split='{split}': "
+                    f"got {self._cascade_preds.shape[1:]}, expected {expected_shape}"
+                )
 
     def __len__(self) -> int:
         return len(self.valid_t)

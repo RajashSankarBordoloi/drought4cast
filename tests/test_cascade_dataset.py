@@ -9,7 +9,10 @@ from config import CRISPConfig
 from data.dataset import DroughtDataset
 
 
-NPZ_PATH = "data/processed/preprocessed_data_seq_len_6.npz"
+NPZ_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "data", "processed", "preprocessed_data_seq_len_6.npz"
+)
 
 
 @pytest.fixture

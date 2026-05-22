@@ -56,12 +56,18 @@ def test_cascade_uses_different_head(cfg):
 
 
 def test_gradients_flow_through_cascade_head(cfg):
-    """Gradients must reach cascade_head.weight when cascade_input is given."""
+    """Gradients reach cascade_head but NOT regular head when cascade path is taken."""
     model = DroughtMamba(cfg).to(DEVICE)
     x = torch.randn(2, cfg.in_channels, cfg.seq_len, cfg.spatial_h, cfg.spatial_w, device=DEVICE)
     cascade = torch.randn(2, cfg.n_classes, cfg.spatial_h, cfg.spatial_w, device=DEVICE)
-    out = model(x, cascade_input=cascade)
-    out["logits"].mean().backward()
-    assert model.cascade_head.weight.grad is not None
+
+    # Non-cascade pass first — proves head.weight.grad CAN be populated
+    model(x)["logits"].mean().backward()
+    assert model.head.weight.grad is not None, "Sanity: head gets grad on non-cascade path"
+
+    # Cascade pass — head must NOT receive any new gradient
+    model.zero_grad()
+    model(x, cascade_input=cascade)["logits"].mean().backward()
+    assert model.cascade_head.weight.grad is not None, "cascade_head must get grad"
     assert model.head.weight.grad is None, \
         "Regular head must NOT receive gradients when cascade_input is given"
