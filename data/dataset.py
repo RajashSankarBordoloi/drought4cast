@@ -90,7 +90,8 @@ class DroughtDataset(Dataset):
     split    : 'train' | 'val' | 'test'
     """
 
-    def __init__(self, npz_path: str, cfg: CRISPConfig, split: str):
+    def __init__(self, npz_path: str, cfg: CRISPConfig, split: str,
+                 cascade_file: str | None = None):
         assert split in ("train", "val", "test")
 
         data = np.load(npz_path, allow_pickle=False)
@@ -150,6 +151,26 @@ class DroughtDataset(Dataset):
         self.tc_channels    = cfg.tc_channels     # A2: zero ch 17-22
         self.month_encoding = cfg.month_encoding  # A3: zero ch 23-26
 
+        # Cascade predictions from previous lead (optional — lead=2/3 only).
+        # Loaded from a pre-computed npz with keys train_probs/val_probs/test_probs.
+        # Shape: (N, 3, H, W) float32. Index i aligns with self.valid_t[i].
+        self._cascade_preds: np.ndarray | None = None
+        if cascade_file is not None:
+            casc_data = np.load(cascade_file, allow_pickle=False)
+            key = f"{split}_probs"
+            if key not in casc_data:
+                raise KeyError(
+                    f"cascade_file missing key '{key}'. "
+                    f"Expected one of: train_probs, val_probs, test_probs"
+                )
+            self._cascade_preds = casc_data[key].astype(np.float32)
+            if len(self._cascade_preds) != len(self.valid_t):
+                raise ValueError(
+                    f"Cascade shape mismatch for split='{split}': "
+                    f"cascade has {len(self._cascade_preds)} samples, "
+                    f"dataset has {len(self.valid_t)}"
+                )
+
     def __len__(self) -> int:
         return len(self.valid_t)
 
@@ -200,8 +221,11 @@ class DroughtDataset(Dataset):
                 math.cos(2.0 * math.pi * in_m / 12.0),
             ]
 
-        if not self.tc_channels:    x_tc   = np.zeros_like(x_tc)
-        if not self.month_encoding: fc_enc = np.zeros_like(fc_enc); in_enc = np.zeros_like(in_enc)
+        if not self.tc_channels:
+            x_tc = np.zeros_like(x_tc)
+        if not self.month_encoding:
+            fc_enc = np.zeros_like(fc_enc)
+            in_enc = np.zeros_like(in_enc)
 
         # Combined telecon: (sl, 10) = [6 TC + 2 fc_month + 2 in_month]
         x_tele_10 = np.concatenate([x_tc, fc_enc, in_enc], axis=1).astype(np.float32)
@@ -265,7 +289,13 @@ class DroughtDataset(Dataset):
                 x_out[:27]  = x_out[:27, :, :, ::-1].copy()
                 y_cls_grid  = y_cls_grid[:, ::-1].copy()
 
-        return torch.from_numpy(x_out), torch.from_numpy(y_cls_grid)
+        x_tensor = torch.from_numpy(x_out)
+        y_tensor = torch.from_numpy(y_cls_grid)
+
+        if self._cascade_preds is not None:
+            casc = torch.from_numpy(self._cascade_preds[i].copy())  # (3, H, W)
+            return x_tensor, y_tensor, casc
+        return x_tensor, y_tensor
 
 
 # ---------------------------------------------------------------------------
