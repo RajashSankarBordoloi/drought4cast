@@ -257,6 +257,15 @@ class DroughtMamba(nn.Module):
         # Softmax / temperature scaling applied externally.
         self.head = nn.Conv2d(cfg.feat_channels, cfg.n_classes, kernel_size=1)
 
+        # cascade_head: used when cascade_input (previous lead's softmax) is provided.
+        # Concatenates h_fused (32ch) + cascade_input (3ch) → 35ch → 3 logits.
+        # Randomly initialised; backbone is warm-started from previous lead's checkpoint.
+        self.cascade_head = nn.Conv2d(
+            cfg.feat_channels + cfg.n_classes,  # 32 + 3 = 35
+            cfg.n_classes,                       # 3
+            kernel_size=1,
+        )
+
     def _shared_forward(self, x: torch.Tensor) -> torch.Tensor:
         """
         Shared backbone: feature extraction → temporal Mamba → spatial
@@ -313,13 +322,24 @@ class DroughtMamba(nn.Module):
         h_fused = self.fuse_conv(torch.cat([h, persist], dim=1))  # (B, 32, H, W)
         return h_fused
 
-    def forward(self, x: torch.Tensor) -> Dict[str, torch.Tensor]:
+    def forward(
+        self,
+        x: torch.Tensor,
+        cascade_input: torch.Tensor | None = None,
+    ) -> Dict[str, torch.Tensor]:
         """
-        x : (B, 31, T=6, H=129, W=135)
+        x             : (B, 31, T=6, H=129, W=135)
+        cascade_input : (B, 3, H, W) raw softmax from previous lead, or None (lead=1)
+
         Returns:
-          "logits": (B, 3, H, W)  — raw class logits (no activation)
+          "logits": (B, 3, H, W) — raw class logits (no activation)
         """
-        logits = self.head(self._shared_forward(x))            # (B, 3, H, W)
+        h_fused = self._shared_forward(x)                     # (B, 32, H, W)
+        if cascade_input is not None:
+            h = torch.cat([h_fused, cascade_input], dim=1)    # (B, 35, H, W)
+            logits = self.cascade_head(h)
+        else:
+            logits = self.head(h_fused)
         return {"logits": logits}
 
 
