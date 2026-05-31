@@ -90,11 +90,11 @@ def run_lead(lead, data):
         pred_cls_all = pred["pred_class"][idx]   # (n, H, W)
         true_cls_all = pred["true_class"][idx]   # (n, H, W)
         # pool: treat all months as one batch
-        pred_flat = pred_cls_all.reshape(-1, *mask.shape)  # already (n, H, W)
-        true_flat = true_cls_all.reshape(-1, *mask.shape)
+        pred_arr = pred_cls_all   # (n, H, W)
+        true_arr = true_cls_all   # (n, H, W)
 
-        model_hss_vals = [_hss_numpy(pred_flat[i], true_flat[i], mask)
-                          for i in range(pred_flat.shape[0])]
+        model_hss_vals = [_hss_numpy(pred_arr[i], true_arr[i], mask)
+                          for i in range(pred_arr.shape[0])]
         model_hss = float(np.nanmean(model_hss_vals))
 
         # Hard persistence HSS
@@ -102,14 +102,14 @@ def run_lead(lead, data):
         persist_hss_vals = []
         for i, t_val in enumerate(vt_ev):
             p_grid = _persistence_pred(data, int(t_val), mask)
-            h = _hss_numpy(p_grid, true_flat[i], mask)
+            h = _hss_numpy(p_grid, true_arr[i], mask)
             persist_hss_vals.append(h)
         persist_hss = float(np.nanmean(persist_hss_vals))
 
         # Mean SEV fraction across event months
         sev_frac_vals = [
-            float((true_flat[i][mask & (true_flat[i] >= 0)] == 0).mean())
-            for i in range(true_flat.shape[0])
+            float((true_arr[i][mask & (true_arr[i] >= 0)] == 0).mean())  # 0 = SEV class
+            for i in range(true_arr.shape[0])
         ]
 
         results[ev_name] = {
