@@ -40,6 +40,132 @@ from config import CRISPConfig
 
 
 # ---------------------------------------------------------------------------
+# Regional context helper (Fix B)
+# ---------------------------------------------------------------------------
+
+def _compute_regional_context(x_out: np.ndarray) -> np.ndarray:
+    """
+    Compute 12 regional context channels from the last timestep's drought state.
+
+    x_out : (C, sl, H, W)
+    Returns: (12, sl, H, W) — same values broadcast across all timesteps.
+
+    Layout of 12 channels:
+      0-2  : 7×7  uniform-pool of SEV, MOD, ND one-hot  (ch 13-15 at t)
+      3-5  : 15×15 same
+      6-8  : 31×31 same
+      9    : N-S gradient of SEV (central-difference, boundary=0)
+      10   : E-W gradient of SEV (central-difference, boundary=0)
+      11   : ΔSMP = SMP[last] − SMP[prev]  (ch 16)
+    """
+    from scipy.ndimage import uniform_filter
+
+    sl = x_out.shape[1]
+
+    drought_last = x_out[13:16, -1, :, :]                      # (3, H, W)
+    smp_last     = x_out[16, -1, :, :]                          # (H, W)
+    smp_prev     = x_out[16, max(0, sl - 2), :, :]              # (H, W)
+
+    out_ch = []
+    for size in [7, 15, 31]:
+        for c in range(3):
+            out_ch.append(uniform_filter(drought_last[c], size=size, mode="reflect"))
+
+    sev = drought_last[0]
+    ns  = np.zeros_like(sev)
+    ns[1:-1] = sev[2:] - sev[:-2]
+    out_ch.append(ns)
+
+    ew  = np.zeros_like(sev)
+    ew[:, 1:-1] = sev[:, 2:] - sev[:, :-2]
+    out_ch.append(ew)
+
+    out_ch.append(smp_last - smp_prev)
+
+    rc = np.stack(out_ch, axis=0).astype(np.float32)            # (12, H, W)
+    return np.broadcast_to(rc[:, np.newaxis], (12, sl, rc.shape[1], rc.shape[2])).copy()
+
+
+# ---------------------------------------------------------------------------
+# Motion features helper (STX Fix 3)
+# ---------------------------------------------------------------------------
+
+def _compute_motion_features(x_out: np.ndarray) -> np.ndarray:
+    """
+    3 channels encoding WHERE drought is expanding or contracting.
+
+    x_out : (C, sl, H, W)
+    Returns: (3, sl, H, W) — same values broadcast across all timesteps.
+
+    Layout:
+      0 : SMP velocity  = SMP[t=-1] − SMP[t=max(0,t-3)]
+          Negative → SMP dropping → drought entering this pixel.
+          Positive → SMP rising   → drought exiting.
+      1 : N-S spatial gradient of SMP at last timestep (central difference).
+          Negative gradient in row direction = SMP lower to the north
+          → drought frontier moving southward.
+      2 : E-W spatial gradient of SMP at last timestep.
+
+    Gradients normalised by the domain's spatial resolution (0.25°).
+    No z-scoring; SMP is already [0,1] so velocity ∈ [−1,1],
+    gradients ∈ [−4, 4] per degree — model normalises via feat_proj.
+    """
+    sl = x_out.shape[1]
+
+    smp_now  = x_out[16, -1, :, :]                              # (H, W)
+    smp_prev = x_out[16, max(0, sl - 4), :, :]                  # (H, W), ~3 steps back
+
+    smp_vel  = (smp_now - smp_prev).astype(np.float32)          # (H, W)
+
+    grad_ns  = np.zeros_like(smp_now, dtype=np.float32)
+    grad_ns[1:-1] = (smp_now[2:] - smp_now[:-2]) / 2.0         # central diff
+
+    grad_ew  = np.zeros_like(smp_now, dtype=np.float32)
+    grad_ew[:, 1:-1] = (smp_now[:, 2:] - smp_now[:, :-2]) / 2.0
+
+    mf = np.stack([smp_vel, grad_ns, grad_ew], axis=0)          # (3, H, W)
+    return np.broadcast_to(mf[:, np.newaxis], (3, sl, mf.shape[1], mf.shape[2])).copy()
+
+
+# ---------------------------------------------------------------------------
+# Per-timestep spatial context helper (Tier 1)
+# ---------------------------------------------------------------------------
+
+def _compute_per_timestep_context(x_out: np.ndarray) -> np.ndarray:
+    """
+    10 channels that VARY across all T timesteps — unlike Fix B (last-t broadcast).
+
+    At each timestep k computes:
+      ch 0-2 : 7×7  uniform-pool of SEV, MOD, ND one-hot (ch 13-15 at t=k)
+      ch 3-5 : 15×15 same
+      ch 6-8 : 31×31 same
+      ch 9   : SMP velocity at k = SMP[k] - SMP[max(0, k-1)]
+
+    x_out : (C, T, H, W)
+    Returns : (10, T, H, W) float32
+    """
+    from scipy.ndimage import uniform_filter
+
+    C, T, H, W = x_out.shape
+    out = np.zeros((10, T, H, W), dtype=np.float32)
+
+    for k in range(T):
+        drought_k = x_out[13:16, k, :, :]          # (3, H, W) SEV/MOD/ND one-hot
+        smp_k     = x_out[16, k, :, :]              # (H, W)
+        smp_prev  = x_out[16, max(0, k - 1), :, :]  # (H, W)
+
+        ch = 0
+        for size in [7, 15, 31]:
+            for c in range(3):
+                out[ch, k] = uniform_filter(drought_k[c], size=size, mode="reflect")
+                ch += 1
+
+        out[9, k] = smp_k - smp_prev               # velocity at this timestep
+
+    return out
+
+
+# ---------------------------------------------------------------------------
 # Coordinate channels (static, computed once)
 # ---------------------------------------------------------------------------
 
@@ -150,6 +276,65 @@ class DroughtDataset(Dataset):
         self.hflip_aug        = cfg.hflip_aug         # EXP-05: horizontal flip
         self.tc_channels    = cfg.tc_channels     # A2: zero ch 17-22
         self.month_encoding = cfg.month_encoding  # A3: zero ch 23-26
+        self.persist_decay  = getattr(cfg, "persist_decay", 1.0)  # scale ch 13-16
+
+        # Fix B: regional context — 12 extra channels derived from neighbourhood
+        # drought state (3 spatial scales × 3 classes + 2 gradients + ΔSMP).
+        self.regional_context = getattr(cfg, "regional_context", False)
+
+        # Fix D: input-level cascade — lead=1 P(SEV/MOD/ND) as 3 extra input channels.
+        # Distinct from the output-conditioning self._cascade_preds above.
+        self._casc_input: np.ndarray | None = None
+        _casc_input_file = getattr(cfg, "cascade_input_file", None)
+        if _casc_input_file is not None:
+            ci_data = np.load(_casc_input_file, allow_pickle=False)
+            ci_key  = f"{split}_probs"
+            if ci_key not in ci_data:
+                raise KeyError(
+                    f"cascade_input_file missing key '{ci_key}'. "
+                    f"Expected one of: train_probs, val_probs, test_probs"
+                )
+            self._casc_input = ci_data[ci_key].astype(np.float32)  # (N, 3, H, W)
+            n_ci, n_ds = len(self._casc_input), len(self.valid_t)
+            if n_ci > n_ds:
+                self._casc_input = self._casc_input[:n_ds]
+            elif n_ci < n_ds:
+                raise ValueError(
+                    f"cascade_input_file: split='{split}' has {n_ci} samples "
+                    f"but dataset expects {n_ds}"
+                )
+        self.cascade_drop_prob    = getattr(cfg, "cascade_drop_prob", 0.3)
+        self.motion_features      = getattr(cfg, "motion_features", False)
+        self.per_timestep_context = getattr(cfg, "per_timestep_context", False)
+
+        # Physics prior: pre-computed P(SEV) from ENSO/IOD/PDO logistic regression.
+        # Broadcast as a constant channel across T=6 timesteps. Shape: (T_full, H, W).
+        self._physics_prior: np.ndarray | None = None
+        _phys_file = getattr(cfg, "physics_prior_file", None)
+        if _phys_file is not None:
+            phys_data = np.load(_phys_file, allow_pickle=False)
+            key = f"prior_lead{cfg.lead}"
+            if key not in phys_data:
+                raise KeyError(
+                    f"physics_prior_file missing key '{key}'. "
+                    f"Expected one of: prior_lead1, prior_lead2, prior_lead3"
+                )
+            self._physics_prior = phys_data[key].astype(np.float32)  # (T_full, H, W)
+            if self._physics_prior.shape != (self.T, self.H, self.W):
+                raise ValueError(
+                    f"physics_prior shape mismatch: got {self._physics_prior.shape}, "
+                    f"expected ({self.T}, {self.H}, {self.W})"
+                )
+
+        # Per-pixel train-period SEV frequency as a static 32nd input channel
+        self.clim_sev: np.ndarray | None = None
+        if getattr(cfg, "use_climatology", False):
+            train_t  = data["train_idx"]
+            y_train  = self.y_class[train_t]                     # (N_train, N_pix)
+            sev_freq = (y_train == 0).mean(axis=0).astype(np.float32)  # (N_pix,)
+            clim_grid = np.zeros((self.H, self.W), dtype=np.float32)
+            clim_grid[self.valid_r, self.valid_c] = sev_freq
+            self.clim_sev = clim_grid                             # (H, W) ∈ [0,1]
 
         # Cascade predictions from previous lead (optional — lead=2/3 only).
         # Loaded from a pre-computed npz with keys train_probs/val_probs/test_probs.
@@ -164,12 +349,17 @@ class DroughtDataset(Dataset):
                     f"Expected one of: train_probs, val_probs, test_probs"
                 )
             self._cascade_preds = casc_data[key].astype(np.float32)
-            if len(self._cascade_preds) != len(self.valid_t):
+            n_casc, n_ds = len(self._cascade_preds), len(self.valid_t)
+            if n_casc < n_ds:
                 raise ValueError(
                     f"Cascade shape mismatch for split='{split}': "
-                    f"cascade has {len(self._cascade_preds)} samples, "
-                    f"dataset has {len(self.valid_t)}"
+                    f"cascade has {n_casc} samples but dataset has {n_ds} — "
+                    f"cascade file must have at least as many samples as the dataset"
                 )
+            if n_casc > n_ds:
+                # Cascade was pre-computed with a lower lead (fewer samples dropped from end).
+                # Indices align from the start, so truncate the tail.
+                self._cascade_preds = self._cascade_preds[:n_ds]
             expected_shape = (3, self.H, self.W)
             if self._cascade_preds.shape[1:] != expected_shape:
                 raise ValueError(
@@ -260,6 +450,13 @@ class DroughtDataset(Dataset):
         # ── 9. Reshape to (C, T, H, W) for model ────────────────────────────
         x_out = x_combined.transpose(1, 0, 2, 3)               # (31, sl, H, W)
 
+        # ── 9b. Append climatology channel if enabled ───────────────────────
+        if self.clim_sev is not None:
+            clim_t = np.broadcast_to(
+                self.clim_sev[np.newaxis, np.newaxis], (1, sl, H, W)
+            ).copy()                                            # (1, sl, H, W)
+            x_out = np.concatenate([x_out, clim_t], axis=0)    # (32, sl, H, W)
+
         # ── 10. Target: drought class mapped to grid ─────────────────────────
         # y_class values: 0=SEV, 1=MOD, 2=ND, -1=ocean/invalid (from NPZ)
         # Ocean pixels (not in vr,vc) stay -1; invalid land pixels also -1.
@@ -271,6 +468,12 @@ class DroughtDataset(Dataset):
         # ── 11. Ablation: zero drought-history channels (EXP-02) ─────────────
         if not self.drought_history:
             x_out[13:17] = 0.0
+
+        # ── 11b. Drought-state decay (leads 2/3 flatness fix) ─────────────────
+        # Scales channels 13-16 by persist_decay ∈ [0,1] at BOTH train and test.
+        # Forces the model to forecast from meteorology when decay < 1.
+        if self.persist_decay < 1.0:
+            x_out[13:17] *= self.persist_decay
 
         # ── 12. Training augmentation ─────────────────────────────────────────
         if self.training:
@@ -294,6 +497,52 @@ class DroughtDataset(Dataset):
             if self.hflip_aug and np.random.random() < 0.5:
                 x_out[:27]  = x_out[:27, :, :, ::-1].copy()
                 y_cls_grid  = y_cls_grid[:, ::-1].copy()
+
+        # ── 12b. Append regional context channels (Fix B) ──────────────────────
+        # Computed AFTER persist_decay and augmentation so it reflects the actual
+        # input state seen by the model. Channels 13-16 are not augmented so the
+        # regional context is deterministic modulo hflip (which is disabled by default).
+        if self.regional_context:
+            rc = _compute_regional_context(x_out)            # (12, sl, H, W)
+            x_out = np.concatenate([x_out, rc], axis=0)
+
+        # ── 12c. Append input-level cascade channels (Fix D) ───────────────────
+        # Lead=1 P(SEV/MOD/ND) broadcast to (3, sl, H, W).
+        # Training dropout: zero the 3 channels with probability cascade_drop_prob
+        # to prevent the model from becoming dependent on cascade at test time.
+        if self._casc_input is not None:
+            casc = self._casc_input[i].copy()                # (3, H, W)
+            if self.training and np.random.random() < self.cascade_drop_prob:
+                casc = np.zeros_like(casc)
+            casc_t = np.broadcast_to(
+                casc[:, np.newaxis], (3, x_out.shape[1], self.H, self.W)
+            ).copy()                                          # (3, sl, H, W)
+            x_out = np.concatenate([x_out, casc_t], axis=0)
+
+        # ── 12d. Append SMP motion features (STX Fix 3) ───────────────────────
+        # 3 channels: SMP velocity (Δ over ~3 steps), N-S gradient, E-W gradient.
+        # Encodes WHERE drought is expanding/contracting — direct signal for
+        # lead=2/3 new-onset pixels which persistence can't capture.
+        if self.motion_features:
+            mf = _compute_motion_features(x_out)             # (3, sl, H, W)
+            x_out = np.concatenate([x_out, mf], axis=0)
+
+        # ── 12e. Append per-timestep spatial context (Tier 1) ─────────────────
+        # 10 channels varying across all T=6 timesteps: 9 multi-scale drought pools
+        # (7/15/31×7/15/31 × SEV/MOD/ND) + SMP velocity at each t. Unlike Fix B
+        # (last-timestep broadcast), these feed the Mamba sequences that DIFFER
+        # across timesteps so the Mamba can learn drought spread over time.
+        if self.per_timestep_context:
+            ptc = _compute_per_timestep_context(x_out)       # (10, sl, H, W)
+            x_out = np.concatenate([x_out, ptc], axis=0)
+
+        # ── Physics prior channel (ENSO/IOD/PDO → P(SEV)) ───────────────────
+        if self._physics_prior is not None:
+            prior_map = self._physics_prior[t]                       # (H, W)
+            prior_ch  = np.broadcast_to(
+                prior_map[np.newaxis, np.newaxis], (1, sl, H, W)
+            ).copy()                                                  # (1, sl, H, W)
+            x_out = np.concatenate([x_out, prior_ch], axis=0)
 
         x_tensor = torch.from_numpy(x_out)
         y_tensor = torch.from_numpy(y_cls_grid)
