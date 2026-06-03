@@ -76,3 +76,10 @@ desktop.ini
 runs/
 wandb/
 lightning_logs/
+
+# ── Old directory structure (superseded by drought4cast/ root) ────────────────
+droughtmamba2.0/
+
+# ── Generated report text/log files ──────────────────────────────────────────
+reports/*.tex
+reports/*.log
