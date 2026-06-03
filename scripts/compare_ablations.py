@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Print ablation results table.
-Reads best_score (val HSS) from each checkpoint saved by Trainer.
+Print ablation results table (val HSS, all three leads).
+Reads best_score from each checkpoint written by Trainer.
 Run from project root: python scripts/compare_ablations.py
 """
 from __future__ import annotations
@@ -12,46 +12,58 @@ import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-BAR = 0.4524
-PROMOTE_THR = 0.46
+LEADS = [1, 2, 3]
 
 ABLATIONS = [
-    ("mamba_dual (bar)",       None),
-    ("A1  mamba_single",       "checkpoints/abl_A1_single_stream"),
-    ("A2  no TC channels",     "checkpoints/abl_A2_no_tc"),
-    ("A3  no month encoding",  "checkpoints/abl_A3_no_month_enc"),
-    ("A4  no ordinal loss",    "checkpoints/abl_A4_no_ordinal"),
-    ("A5  seq_len=3",          "checkpoints/abl_A5_seq3"),
-    ("A5  seq_len=9",          "checkpoints/abl_A5_seq9"),
-    ("A5  seq_len=12",         "checkpoints/abl_A5_seq12"),
+    ("bar  mamba_dual",     "abl_bar"),
+    ("A1   mamba_single",   "abl_A1_single"),
+    ("A2   no_tc",          "abl_A2_no_tc"),
+    ("A3   no_month_enc",   "abl_A3_no_month"),
+    ("A4   no_ordinal",     "abl_A4_no_ordinal"),
+    ("A5   seq_len=3",      "abl_A5_seq3"),
+    ("A5   seq_len=9",      "abl_A5_seq9"),
+    ("A5   seq_len=12",     "abl_A5_seq12"),
 ]
 
 
-def load_best_hss(ckpt_dir: str) -> float | None:
-    path = os.path.join(ckpt_dir, "best_model.pt")
+def load_best_hss(tag: str, lead: int) -> float | None:
+    path = os.path.join("checkpoints", f"{tag}_lead{lead}", "best_model.pt")
     if not os.path.exists(path):
         return None
     ckpt = torch.load(path, map_location="cpu", weights_only=False)
     return float(ckpt["best_score"])
 
 
-def main():
-    print(f"\n{'Ablation':<28} {'val_HSS':>9} {'Δ vs bar':>10} {'Status':>12}")
-    print("─" * 62)
+def fmt(val: float | None, ref: float | None = None) -> str:
+    if val is None:
+        return f"{'—':>8}"
+    s = f"{val:8.4f}"
+    if ref is not None and val is not None:
+        d = val - ref
+        arrow = "↑" if d > 0.005 else ("↓" if d < -0.005 else "→")
+        s += f"({arrow}{d:+.3f})"
+    return s
 
-    for name, ckpt_dir in ABLATIONS:
-        if ckpt_dir is None:
-            print(f"{'mamba_dual (bar)':<28} {BAR:>9.4f} {'—':>10} {'baseline':>12}")
-            continue
-        hss = load_best_hss(ckpt_dir)
-        if hss is None:
-            print(f"{name:<28} {'—':>9} {'—':>10} {'pending':>12}")
-            continue
-        delta  = hss - BAR
-        status = ("↑ better" if delta > 0.01
-                  else "→ neutral" if delta > -0.01
-                  else "↓ hurt")
-        print(f"{name:<28} {hss:>9.4f} {delta:>+10.4f} {status:>12}")
+
+def main():
+    # Load bar values first so we can compute deltas
+    bar_hss = {lead: load_best_hss("abl_bar", lead) for lead in LEADS}
+
+    lead_header = "".join(f"  L{l:d}{'':12}" for l in LEADS)
+    print(f"\n{'Ablation':<22}{lead_header}")
+    print("─" * (22 + 22 * len(LEADS)))
+
+    for name, tag in ABLATIONS:
+        row = f"{name:<22}"
+        for lead in LEADS:
+            hss = load_best_hss(tag, lead)
+            ref = bar_hss[lead] if tag != "abl_bar" else None
+            row += f"  {fmt(hss, ref)}"
+        print(row)
+
+    print()
+    print("Legend: ↑/→/↓ = >+0.005 / ±0.005 / <-0.005 vs bar")
+    print("        — = checkpoint not yet available")
     print()
 
 
