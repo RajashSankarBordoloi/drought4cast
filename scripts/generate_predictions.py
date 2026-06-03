@@ -62,7 +62,10 @@ def yyyymm_to_str(yyyymm: int) -> str:
     return f"{MONTH_NAMES[mo - 1]} {yr}"
 
 
-def build_cfg(backbone: str, lead: int) -> CRISPConfig:
+def build_cfg(backbone: str, lead: int,
+              per_timestep_context: bool = False,
+              motion_features: bool = False,
+              sts_mamba: bool = False) -> CRISPConfig:
     cfg = CRISPConfig()
     cfg.lead = lead
     cfg.patch_spatial = False
@@ -74,6 +77,14 @@ def build_cfg(backbone: str, lead: int) -> CRISPConfig:
         cfg.spatial_mamba = True
     else:
         raise ValueError(f"Unknown backbone: {backbone}")
+    if per_timestep_context:
+        cfg.per_timestep_context = True
+        cfg.in_channels += 10
+    if motion_features:
+        cfg.motion_features = True
+        cfg.in_channels += 3
+    if sts_mamba:
+        cfg.sts_mamba = True
     return cfg
 
 
@@ -104,19 +115,33 @@ def main():
     parser.add_argument("--backbone", required=True,
                         choices=["mamba_dual", "mamba_full"])
     parser.add_argument("--lead", type=int, required=True, choices=[1, 2, 3])
+    parser.add_argument("--ckpt", type=str, default=None,
+                        help="Override checkpoint path (default: auto from CKPT_MAP)")
     parser.add_argument("--output", default=None,
                         help="Output npz path (default: predictions_<backbone>_lead<N>.npz)")
+    parser.add_argument("--per_timestep_context", action="store_true",
+                        help="Model was trained with per_timestep_context (adds 10 channels)")
+    parser.add_argument("--motion_features", action="store_true",
+                        help="Model was trained with motion_features (adds 3 channels)")
+    parser.add_argument("--sts_mamba", action="store_true",
+                        help="Model was trained with sts_mamba")
     args = parser.parse_args()
 
     if args.output is None:
         args.output = f"predictions_{args.backbone}_lead{args.lead}.npz"
 
-    ckpt_key = (args.backbone, args.lead)
-    ckpt_path = CKPT_MAP[ckpt_key]
+    if args.ckpt is not None:
+        ckpt_path = args.ckpt
+    else:
+        ckpt_key  = (args.backbone, args.lead)
+        ckpt_path = CKPT_MAP[ckpt_key]
     if not os.path.exists(ckpt_path):
         raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
 
-    cfg    = build_cfg(args.backbone, args.lead)
+    cfg    = build_cfg(args.backbone, args.lead,
+                       per_timestep_context=args.per_timestep_context,
+                       motion_features=args.motion_features,
+                       sts_mamba=args.sts_mamba)
     device = torch.device(cfg.device)
     print(f"Backbone : {args.backbone}")
     print(f"Lead     : {args.lead}")
@@ -136,7 +161,10 @@ def main():
 
     model = DroughtMamba(cfg).to(device)
     ckpt  = torch.load(ckpt_path, map_location=device, weights_only=False)
-    model.load_state_dict(ckpt["model_state"])
+    missing, unexpected = model.load_state_dict(ckpt["model_state"], strict=False)
+    other_missing = [k for k in missing if "cascade_head" not in k]
+    if other_missing:
+        print(f"  WARNING: missing keys: {other_missing[:5]}")
     model.eval()
     ep    = ckpt.get("epoch", "?")
     score = ckpt.get("best_score", float("nan"))

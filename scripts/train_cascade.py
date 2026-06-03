@@ -104,15 +104,13 @@ def load_cascade_loaders(npz_path: str, cfg: CRISPConfig,
     print(f"[Data] train={len(train_ds)}  val={len(val_ds)}")
 
     if cfg.oversample_drought:
-        raw = np.load(npz_path, allow_pickle=False)
-        smp_all = raw["SMP"].astype(np.float32)
-        smp_train = np.array([
-            smp_all[int(t) + cfg.lead][raw["mask_refined"].astype(bool)]
+        smp_train = np.stack([
+            train_ds.SMP[int(t) + cfg.lead]
             for t in train_ds.valid_t
-        ])
+        ], axis=0)
         weights = compute_sample_weights(smp_train)
         sampler = WeightedRandomSampler(
-            weights=torch.from_numpy(weights).float(),
+            weights=torch.from_numpy(weights).double(),
             num_samples=len(train_ds),
             replacement=True,
         )

@@ -88,9 +88,11 @@ class Trainer:
 
     def _run_epoch(self, loader: DataLoader, train: bool = True) -> Dict[str, float]:
         self.model.train(train)
-        sum_loss   = {"total": 0.0, "focal": 0.0, "ordinal": 0.0}
+        sum_loss   = {"total": 0.0, "focal": 0.0, "ordinal": 0.0, "onset": 0.0, "tversky": 0.0}
         n_batches  = 0
         all_logits, all_targets = [], []
+
+        use_onset = getattr(self.cfg, "onset_boost_weight", 0.0) > 0.0
 
         for batch in loader:
             if len(batch) == 3:
@@ -102,12 +104,19 @@ class Trainer:
             x = x.to(self.device, non_blocking=True)
             y = y.to(self.device, non_blocking=True)
 
+            # Onset mask: current state is not-SEV (ch13 < 0.5) AND target is SEV.
+            # Only computed when onset_boost_weight > 0 to avoid overhead.
+            onset_mask = None
+            if use_onset:
+                cur_sev  = x[:, 13, -1, :, :]  # (B, H, W) SEV one-hot at last step
+                onset_mask = (cur_sev < 0.5) & (y == 0)
+
             with autocast(enabled=self.cfg.use_amp and self.device.type == "cuda"):
                 out = (
                     self.model(x, x_tc12) if x_tc12 is not None
                     else self.model(x)
                 )
-                losses = self.criterion(out["logits"], y)
+                losses = self.criterion(out["logits"], y, onset_mask)
 
             if train:
                 self.optimizer.zero_grad(set_to_none=True)
@@ -118,8 +127,8 @@ class Trainer:
                 self.scaler.update()
 
             for k in sum_loss:
-                sum_loss[k] += losses[k].item() if torch.is_tensor(losses[k]) \
-                               else losses[k]
+                v = losses.get(k, 0.0)
+                sum_loss[k] += v.item() if torch.is_tensor(v) else float(v)
             n_batches += 1
 
             all_logits.append(out["logits"].detach().cpu())
