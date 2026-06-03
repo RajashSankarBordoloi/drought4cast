@@ -2,7 +2,18 @@
 # preprocess.py
 # Production preprocessing for drought forecasting model
 # India 0.25° gridded, 1981-06-30 to 2022-05-31
-# ALL decisions derived from eda.ipynb
+#
+# Decisions derived from raw-data analysis (scripts/analyse_raw_data.py).
+# Key changes from original EDA-derived version (2026-06-03):
+#   FIX A — NaN imputation: spatial IDW interpolation (k=7 nearest land
+#            neighbours) instead of z=0. Affects PET (34 px), VPD (64 px),
+#            NDVI (182 px, 44 of which are structurally always-NaN).
+#   FIX B — NDVI floor raised from -0.1 → 0.0. Values below 0 on land are
+#            water/cloud/snow artefacts; 0 is the correct lower bound for
+#            vegetated land pixels.
+#   NOTE  — NAO excluded despite r(SM)=-0.112 (similar to kept MJO vars)
+#            because the physical pathway North-Atlantic → India is indirect
+#            and non-stationary. MJO100 excluded: r(MJO120)=0.974.
 # =============================================================
 
 import numpy as np
@@ -10,6 +21,7 @@ import pandas as pd
 import xarray as xr
 from pathlib import Path
 from scipy.io import loadmat
+from scipy.spatial import cKDTree
 
 # ── CONFIG ────────────────────────────────────────────────────
 # Resolve paths relative to the project root (drought4cast/)
@@ -51,6 +63,12 @@ STD_FLOOR_PER_VAR = {
     "WS2m":         0.10,   # m/s
 }
 STD_FLOOR_DEFAULT = 0.01   # fallback for any unlisted variable
+
+# ── SPATIAL NaN INTERPOLATION (FIX A) ────────────────────────
+# Applied to PET, VPD, NDVI before z-scoring.
+# IDW: w_i = 1/d_i^2, values from k nearest non-NaN land neighbours.
+NAN_INTERP_K = 7        # number of nearest non-NaN neighbours
+NAN_INTERP_VARS = {"PET", "VPD", "ndvi"}   # variables with structural NaNs
 
 # Channel lists
 SPATIAL_VARS_RAW = [        # 9 variables → z-scored after transforms
@@ -127,6 +145,43 @@ print(f"  Original mask    : {mask_raw.sum()} pixels")
 print(f"  Artifacts removed: {len(artifact_idx)}")
 print(f"  Refined mask     : {N_pix} pixels")
 
+# ── STEP 2b: BUILD PIXEL POSITION TREE FOR NaN INTERPOLATION ──
+# Approximate (lat, lon) → km using equirectangular projection
+# Accurate enough for IDW within India's 30° lat span.
+vr, vc   = np.where(mask_refined)
+mean_lat = np.radians(lats[vr].mean())
+px_y     = lats[vr] * 111.0                        # km northing
+px_x     = lons[vc] * 111.0 * np.cos(mean_lat)     # km easting
+px_pos   = np.column_stack([px_y, px_x])            # (N_pix, 2)
+
+def _spatial_idw_nans(data_TN, positions, k=NAN_INTERP_K):
+    """
+    Fill NaN entries in data_TN using IDW from k nearest non-NaN land pixels.
+    data_TN : (T, N_pix) float32 — modified in-place and returned.
+    positions: (N_pix, 2) km-space coordinates.
+    """
+    out = data_TN.copy()
+    for t in range(data_TN.shape[0]):
+        nan_m = np.isnan(data_TN[t])
+        if not nan_m.any():
+            continue
+        ok_m   = ~nan_m
+        n_ok   = ok_m.sum()
+        if n_ok == 0:
+            continue
+        tree = cKDTree(positions[ok_m])
+        k_   = min(k, n_ok)
+        dists, idxs = tree.query(positions[nan_m], k=k_)  # (n_nan, k)
+        if k_ == 1:
+            dists = dists[:, np.newaxis]
+            idxs  = idxs[:, np.newaxis]
+        dists  = np.maximum(dists, 1e-6)        # avoid div-by-zero
+        w      = 1.0 / (dists ** 2)
+        w     /= w.sum(axis=1, keepdims=True)
+        ok_vals = data_TN[t, ok_m]              # (n_ok,)
+        out[t, nan_m] = (w * ok_vals[idxs]).sum(axis=1)
+    return out
+
 # ── STEP 3: SPLIT INDICES ─────────────────────────────────────
 print("[3/8] Computing split indices...")
 train_mask = times <= pd.Timestamp(TRAIN_END)
@@ -202,9 +257,16 @@ for var in SPATIAL_VARS_RAW:
     elif var == "MaxTemp":
         raw = maxtemp_full                              # use corrected array
     elif var == "VPD":
-        raw = np.maximum(raw, 0.0)                     # EDA: VPD slightly < 0 at 19 pixels
+        raw = np.maximum(raw, 0.0)                     # VPD < 0 is numerical noise (19 values)
     elif var == "ndvi":
-        raw = np.maximum(raw, -0.1)                    # EDA: NDVI min=-1.31, clip to -0.1
+        # FIX B: floor raised from -0.1 → 0.0 (raw analysis shows -0.1 still below vegetation)
+        raw = np.maximum(raw, 0.0)
+    # FIX A: spatially interpolate NaN pixels before computing climatology
+    if var in NAN_INTERP_VARS:
+        n_nan_before = int(np.isnan(raw).sum())
+        raw = _spatial_idw_nans(raw, px_pos)
+        n_nan_after  = int(np.isnan(raw).sum())
+        print(f"  [{var}] NaN interpolation: {n_nan_before} → {n_nan_after}")
     mean_m, std_m = compute_monthly_clim(raw, train_mask, months_all)
     clim_stats[var] = {"mean": mean_m, "std": std_m}
     pos_std = std_m[std_m > 0]
@@ -244,7 +306,7 @@ def apply_zscore(data_TN, clim_stats_entry, months_all, std_floor):
         idx = np.where(months_all == m)[0]
         z[idx] = (data_TN[idx] - mean_m[m - 1]) / std_m[m - 1]
 
-    # Residual NaN from NaN input data → 0 (climatological mean)
+    # Residual NaN (should be zero after FIX A interpolation; safety fallback → z=0)
     return np.where(np.isnan(z), 0.0, z)
 
 # Z-score the 9 spatial variables
@@ -257,7 +319,10 @@ for var in SPATIAL_VARS_RAW:
     elif var == "VPD":
         raw = np.maximum(raw, 0.0)
     elif var == "ndvi":
-        raw = np.maximum(raw, -0.1)
+        raw = np.maximum(raw, 0.0)          # FIX B: 0.0 floor (was -0.1)
+    # FIX A: spatially interpolate NaN pixels before z-scoring
+    if var in NAN_INTERP_VARS:
+        raw = _spatial_idw_nans(raw, px_pos)
     floor = STD_FLOOR_PER_VAR.get(var, STD_FLOOR_DEFAULT)
     X_spatial[:, ch, :] = apply_zscore(raw, clim_stats[var], months_all, floor)
     print(f"  [{ch:02d}] {var:<14}  z-range [{X_spatial[:,ch,:].min():.2f}, "
