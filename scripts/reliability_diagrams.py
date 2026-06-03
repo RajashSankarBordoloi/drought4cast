@@ -28,7 +28,7 @@ NPZ     = "data/processed/preprocessed_data_seq_len_6.npz"
 OUT_DIR = "experiments"
 SEED    = 42
 LEAD    = 1
-CKPT    = f"checkpoints/v3_temporal_seed_{SEED}/best_model.pt"
+CKPT    = f"checkpoints/mamba_dual_seed_{SEED}/best_model.pt"
 DEVICE  = "cuda" if torch.cuda.is_available() else "cpu"
 BINS    = np.linspace(0, 1, 11)
 

@@ -83,7 +83,7 @@ class CRISPConfig:
     # -- Mamba (pure-PyTorch S6 SSM, replaces ConvGRU + TemporalAttention) --
     mamba_d_state:  int   = 16    # SSM hidden state dimension N
     mamba_d_conv:   int   = 4     # depthwise conv kernel size over time
-    mamba_expand:   int   = 2     # d_inner = enc_block2_out × mamba_expand
+    mamba_expand:   int   = 2     # d_inner = fuse_channels × mamba_expand
     mamba_layers:   int   = 1     # number of stacked temporal MambaBlocks (1=default)
     mamba_dropout:  float = 0.1   # dropout within MambaBlock
     # Bidirectional temporal Mamba: scan the T=6 input window in both forward and

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Plot v3_temporal predictions across ALL common test months at lead=1/2/3.
+Plot mamba_dual predictions across ALL common test months at lead=1/2/3.
 
 For each month: one PNG with layout
   3 rows (lead=1, lead=2, lead=3) × 3 cols (Ground Truth | Pred Class | P(SEV))
@@ -8,8 +8,8 @@ For each month: one PNG with layout
 Also writes a combined multi-page PDF atlas.
 
 Usage:
-    python visualization/plot_v3_temporal_all_months.py
-    python visualization/plot_v3_temporal_all_months.py --dpi 120 --no_pdf
+    python visualization/plot_mamba_dual_all_months.py
+    python visualization/plot_mamba_dual_all_months.py --dpi 120 --no_pdf
 """
 from __future__ import annotations
 
@@ -40,9 +40,9 @@ LEAD_COLORS = ["#1565C0", "#E65100", "#6A1B9A"]    # dark blue / orange / purple
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 NPZ = {
-    1: os.path.join(BASE_DIR, "predictions_v3_temporal_lead1.npz"),
-    2: os.path.join(BASE_DIR, "predictions_v3_temporal_lead2.npz"),
-    3: os.path.join(BASE_DIR, "predictions_v3_temporal_lead3.npz"),
+    1: os.path.join(BASE_DIR, "predictions_mamba_dual_lead1.npz"),
+    2: os.path.join(BASE_DIR, "predictions_mamba_dual_lead2.npz"),
+    3: os.path.join(BASE_DIR, "predictions_mamba_dual_lead3.npz"),
 }
 
 
@@ -190,7 +190,7 @@ def make_figure(data, t_val, dpi, ax_list=None):
             title="Class", title_fontsize=8,
         )
         fig.suptitle(
-            f"v3_temporal  |  Input: {ref_input_range}",
+            f"mamba_dual  |  Input: {ref_input_range}",
             fontsize=11, fontweight="bold", y=1.003,
         )
 
@@ -253,7 +253,7 @@ def make_atlas_page(data, t_vals_page, dpi):
         )
 
     fig.suptitle(
-        "v3_temporal  |  " + "    ·    ".join(f"Input: {t}" for t in titles),
+        "mamba_dual  |  " + "    ·    ".join(f"Input: {t}" for t in titles),
         fontsize=10, fontweight="bold", y=1.002,
     )
 
@@ -264,23 +264,31 @@ def make_atlas_page(data, t_vals_page, dpi):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--output_dir", default="figures/v3_temporal_all_months")
+    parser.add_argument("--output_dir", default="figures/mamba_dual_all_months")
     parser.add_argument("--dpi",        type=int, default=120)
     parser.add_argument("--no_pdf",     action="store_true")
     parser.add_argument("--months_per_page", type=int, default=MONTHS_PER_PAGE)
+    parser.add_argument("--npz_lead1",  type=str, default=None,
+                        help="Override NPZ for lead=1 (default: predictions_mamba_dual_lead1.npz)")
+    parser.add_argument("--npz_lead2",  type=str, default=None,
+                        help="Override NPZ for lead=2")
+    parser.add_argument("--npz_lead3",  type=str, default=None,
+                        help="Override NPZ for lead=3")
     args = parser.parse_args()
+
+    npz_override = {1: args.npz_lead1, 2: args.npz_lead2, 3: args.npz_lead3}
 
     os.makedirs(args.output_dir, exist_ok=True)
 
-    print("Loading v3_temporal prediction files...")
+    print("Loading prediction files...")
     data = {}
     for lead in [1, 2, 3]:
-        p = NPZ[lead]
+        p = npz_override[lead] if npz_override[lead] is not None else NPZ[lead]
         if not os.path.exists(p):
             print(f"  ERROR: missing {p}")
             sys.exit(1)
         data[lead] = load_npz(p)
-        print(f"  lead={lead}: {len(data[lead]['valid_t'])} samples")
+        print(f"  lead={lead}: {len(data[lead]['valid_t'])} samples  ({p})")
 
     t_vals = common_t_vals(data)
     print(f"\nCommon test months: {len(t_vals)}")
@@ -312,7 +320,7 @@ def main():
 
     # ── PDF atlas ─────────────────────────────────────────────────────────────
     if not args.no_pdf:
-        pdf_path = os.path.join(args.output_dir, "v3_temporal_all_months_atlas.pdf")
+        pdf_path = os.path.join(args.output_dir, "mamba_dual_all_months_atlas.pdf")
         print(f"\nBuilding PDF atlas ({args.months_per_page} months/page): {pdf_path}")
         mpp = args.months_per_page
         chunks = [t_vals[i:i+mpp] for i in range(0, len(t_vals), mpp)]

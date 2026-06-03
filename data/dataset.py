@@ -12,7 +12,7 @@ Input NPZ format (drought4cast/data/processed/preprocessed_data_seq_len_6.npz):
   mask_refined: (129, 135)       bool     — True = valid land pixel
   train_idx  : (348,)  val_idx: (72,)  test_idx: (72,)
 
-Output per sample (B, total_in_channels=31, seq_len=6, H=129, W=135):
+Output per sample (B, in_channels=31, seq_len=6, H=129, W=135):
   Channels 0–12 : z-scored spatial features (soilmoisture, rainfall, MaxTemp, …)
   Channels 13–15: one-hot drought state history (SEV, MOD, ND) at each input step
   Channel  16   : continuous SMP percentile [0,1] at each input step (land only, ocean=0)
@@ -646,9 +646,9 @@ class PhysicsDroughtDataset(DroughtDataset):
 
     All 18 scalars are z-scored using training-set statistics computed at construction
     time and broadcast as constant channels to the full spatial grid for all seq_len
-    timesteps. Appended after the existing 31 channels → total_in_channels = 49.
+    timesteps. Appended after the existing 31 channels → in_channels = 49.
 
-    Usage: set cfg.total_in_channels = 49 before building DroughtNetV2.
+    Usage: set cfg.in_channels = 49 before building DroughtMamba.
     """
 
     N_PHYSICS = 18   # must match the 18 channels described above
@@ -719,7 +719,7 @@ class PhysicsDroughtDataset(DroughtDataset):
 
 
 def load_physics_data(cfg: CRISPConfig) -> dict:
-    """Load PhysicsDroughtDataset train/val/test loaders. cfg.total_in_channels must be 49."""
+    """Load PhysicsDroughtDataset train/val/test loaders. cfg.in_channels must be 49."""
     npz_path = cfg.npz_path
     if not os.path.isabs(npz_path):
         base = os.path.dirname(os.path.abspath(__file__))

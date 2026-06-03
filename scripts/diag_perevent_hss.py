@@ -18,7 +18,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PRED_TMPL = os.path.join(ROOT, "predictions_v3_temporal_lead{lead}.npz")
+PRED_TMPL = os.path.join(ROOT, "predictions_mamba_dual_lead{lead}.npz")
 DATA_PATH = os.path.join(ROOT, "data/processed/preprocessed_data_seq_len_6.npz")
 OUT_JSON  = os.path.join(ROOT, "experiments/diag_perevent_hss.json")
 OUT_PNG   = os.path.join(ROOT, "experiments/diag_perevent_hss.png")
@@ -152,7 +152,7 @@ def main():
         persist_hss = [res[ev]["persist_hss"] for ev in events_ordered]
         n_months    = [res[ev]["n_months"]     for ev in events_ordered]
 
-        b1 = ax.bar(x - width/2, model_hss,   width, label="v3_temporal", color=colors["model"])
+        b1 = ax.bar(x - width/2, model_hss,   width, label="mamba_dual", color=colors["model"])
         b2 = ax.bar(x + width/2, persist_hss, width, label="Persistence", color=colors["persistence"])
         ax.axhline(0, color="black", linewidth=0.8, linestyle="--")
         ax.set_title(f"Lead = {lead}")
@@ -169,7 +169,7 @@ def main():
                             xytext=(0, 3), textcoords="offset points",
                             ha="center", fontsize=7)
 
-    fig.suptitle("Per-event HSS: v3_temporal vs Hard Persistence (seed 42, test set)")
+    fig.suptitle("Per-event HSS: mamba_dual vs Hard Persistence (seed 42, test set)")
     fig.tight_layout()
     fig.savefig(OUT_PNG, dpi=150)
     print(f"Saved {OUT_PNG}")

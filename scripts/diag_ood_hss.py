@@ -17,7 +17,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PRED_TMPL = os.path.join(ROOT, "predictions_v3_temporal_lead{lead}.npz")
+PRED_TMPL = os.path.join(ROOT, "predictions_mamba_dual_lead{lead}.npz")
 DATA_PATH = os.path.join(ROOT, "data/processed/preprocessed_data_seq_len_6.npz")
 OUT_JSON  = os.path.join(ROOT, "experiments/diag_ood_hss.json")
 OUT_PNG   = os.path.join(ROOT, "experiments/diag_ood_hss.png")

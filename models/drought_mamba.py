@@ -1,7 +1,7 @@
-# models/v2_drought_net.py
+# models/drought_mamba.py
 
 """
-DroughtNet v2 — Stage 2B architecture, built incrementally.
+DroughtMamba — spatiotemporal drought forecasting backbone.
 
 Information flow (full design):
   Step 1+2  [DONE]
@@ -53,7 +53,9 @@ import torch.nn.functional as F
 from typing import Dict
 
 from models.encoder import DepthwiseSeparableBlock
-from models.mamba_block import TemporalMambaBlock, SpatialMambaLayer, _MAMBA_AVAILABLE
+from models.mamba_block import (TemporalMambaBlock, BiTemporalMambaBlock,
+                                SpatialMambaLayer,
+                                AxialSpatialMamba, _MAMBA_AVAILABLE)
 from config import CRISPConfig
 
 
@@ -132,7 +134,7 @@ class PatchTransformer(nn.Module):
 
 class DroughtMamba(nn.Module):
     """
-    DroughtNet v2 — Steps 1+2+3+4+5 (complete architecture).
+    DroughtMamba — complete architecture (Steps 1-5).
 
     forward(x) → {"logits": (B, 3, H, W)}
     """
@@ -159,23 +161,31 @@ class DroughtMamba(nn.Module):
         # ── Step 2: per-pixel temporal Mamba at full resolution ───────────────
         # expand=1: d_inner = 32×1 = 32. T=6 is short; no benefit from expand=2.
         # dropout=0.15: MambaTS recommendation for ~300 training samples.
-        self.temporal_mamba = TemporalMambaBlock(
+        # BiTemporalMambaBlock used when mamba_layers>1 or bidirectional_temporal=True.
+        _use_bidir = getattr(cfg, "bidirectional_temporal", False)
+        _n_layers  = getattr(cfg, "mamba_layers", 1)
+        _temporal_block_cls = BiTemporalMambaBlock if (_use_bidir or _n_layers > 1) else TemporalMambaBlock
+        _bidir_kwargs = dict(n_layers=_n_layers, bidirectional=_use_bidir) if _temporal_block_cls is BiTemporalMambaBlock else {}
+
+        self.temporal_mamba = _temporal_block_cls(
             d_model=cfg.feat_channels,    # 32
             d_state=cfg.mamba_d_state,     # 16
             d_conv=cfg.mamba_d_conv,       # 4
             expand=1,
             dropout=0.15,
+            **_bidir_kwargs,
         )
 
         # ── v3: two-stream temporal Mamba ────────────────────────────────────
         self.dual_stream = cfg.dual_stream
         if cfg.dual_stream:
-            self.temporal_mamba_recent = TemporalMambaBlock(
+            self.temporal_mamba_recent = _temporal_block_cls(
                 d_model=cfg.feat_channels,
                 d_state=cfg.mamba_d_state,
                 d_conv=cfg.mamba_d_conv,
                 expand=1,
                 dropout=0.15,
+                **_bidir_kwargs,
             )
             # Kalman fusion weight: eps = exp(log_eps), init=1.0 (equal streams)
             self.log_eps = nn.Parameter(torch.zeros(1))
@@ -184,7 +194,7 @@ class DroughtMamba(nn.Module):
         self.spatial_mamba = cfg.spatial_mamba
         if cfg.spatial_mamba:
             if not _MAMBA_AVAILABLE:
-                raise ImportError("mamba_ssm is required for use_hilbert_spatial=True")
+                raise ImportError("mamba_ssm is required for spatial_mamba=True")
             self.spatial_mamba = SpatialMambaLayer(
                 d_model=cfg.feat_channels,  # 32
                 Hp=cfg.spatial_h,            # 129
@@ -266,6 +276,83 @@ class DroughtMamba(nn.Module):
             kernel_size=1,
         )
 
+        # ── STX Fix 1: pre-temporal spatial context ───────────────────────────
+        # Applied at each timestep BEFORE temporal Mamba. Encodes each pixel's
+        # neighbourhood so the Mamba can learn cross-pixel temporal patterns
+        # (e.g. drought propagating from A to B over months).
+        # pw.weight zero-initialised → block is a no-op at training start;
+        # residual preserves existing pathway while the block learns.
+        if getattr(cfg, "pre_temporal_spatial", False):
+            self._pre_spatial = DepthwiseSeparableBlock(
+                in_ch=cfg.feat_channels, out_ch=cfg.feat_channels,
+                stride=1, groups_norm=cfg.norm_groups,
+                dropout=0.05, se_reduction=4, dw_kernel=3,
+            )
+            nn.init.zeros_(self._pre_spatial.pw.weight)
+        else:
+            self._pre_spatial = None
+
+        # ── Pre-Spatial Mamba: full spatial scan at each timestep before temporal ──
+        # The temporal Mamba flattens H×W into the batch dim → pixels process their
+        # time-series in isolation. Applying a bidirectional Hilbert spatial Mamba
+        # at each timestep gives each pixel global spatial context BEFORE temporal
+        # processing — so the Mamba learns "given this global spatial pattern at t,
+        # what temporal evolution follows?" rather than per-pixel trends in isolation.
+        # SpatialMambaLayer has internal residual so it starts near-identity.
+        if getattr(cfg, "pre_spatial_mamba", False):
+            if not _MAMBA_AVAILABLE:
+                raise ImportError("mamba_ssm is required for pre_spatial_mamba=True")
+            self._pre_spatial_mamba = SpatialMambaLayer(
+                d_model=cfg.feat_channels,
+                Hp=cfg.spatial_h,
+                Wp=cfg.spatial_w,
+                d_state=cfg.mamba_d_state,
+                d_conv=cfg.mamba_d_conv,
+                expand=2,
+                dropout=0.1,
+            )
+        else:
+            self._pre_spatial_mamba = None
+
+        # ── STS Mamba: Spatial-Temporal-Spatial full pipeline ────────────────
+        # AxialSpatialMamba pre-temporal: 4-direction axial scan (row fwd/bwd +
+        # col fwd/bwd) applied to each timestep's features BEFORE temporal Mamba.
+        # Each pixel gets context from its entire row AND column → temporal Mamba
+        # processes spatially-aware features and can learn cross-pixel evolution.
+        #
+        # AxialSpatialMamba post-temporal: same scan applied AFTER temporal Mamba
+        # to refine the temporal summary with spatial correlations.
+        #
+        # Both are zero-initialized (init_zero=True) → exact no-op at training
+        # start; spatial context is learned progressively.
+        if getattr(cfg, "sts_mamba", False):
+            if not _MAMBA_AVAILABLE:
+                raise ImportError("mamba_ssm is required for sts_mamba=True")
+            self._sts_pre = AxialSpatialMamba(
+                d_model=cfg.feat_channels,
+                d_state=cfg.mamba_d_state,
+                d_conv=cfg.mamba_d_conv,
+                expand=2, dropout=0.1, init_zero=True,
+            )
+            self._sts_post = AxialSpatialMamba(
+                d_model=cfg.feat_channels,
+                d_state=cfg.mamba_d_state,
+                d_conv=cfg.mamba_d_conv,
+                expand=2, dropout=0.1, init_zero=True,
+            )
+        else:
+            self._sts_pre  = None
+            self._sts_post = None
+
+        # ── STX Fix 2: learned persist scale ─────────────────────────────────
+        # Single scalar gates persist_proj contribution to fuse_conv.
+        # Init=1.0 (full persistence). L1 models converge toward 1.0; L2/L3
+        # models learn a lower value, forcing meteorological pathway to engage.
+        if getattr(cfg, "learned_persist_scale", False):
+            self.persist_scale = nn.Parameter(torch.ones(1))
+        else:
+            self.persist_scale = None
+
     def _shared_forward(self, x: torch.Tensor) -> torch.Tensor:
         """
         Shared backbone: feature extraction → temporal Mamba → spatial
@@ -285,6 +372,19 @@ class DroughtMamba(nn.Module):
         for t in range(T):
             encoded.append(self.feat_proj(x[:, :, t, :, :]))   # (B, 32, H, W)
 
+        # Pre-temporal spatial exchange — at most ONE of these runs (elif chain).
+        # All three give each pixel spatial context before temporal Mamba, but at
+        # different scales: STX-1 = 3×3 local, PSM = Hilbert global, STS = axial 2D.
+        if self._sts_pre is not None:
+            # STS: 4-direction axial scan (full row + column), best 2D coverage.
+            encoded = [self._sts_pre(h) for h in encoded]
+        elif self._pre_spatial_mamba is not None:
+            # Hilbert bidirectional global scan.
+            encoded = [self._pre_spatial_mamba(h) for h in encoded]
+        elif self._pre_spatial is not None:
+            # STX Fix 1: 3×3 DW-sep local neighbourhood.
+            encoded = [h + self._pre_spatial(h) for h in encoded]
+
         # Step 2: per-pixel temporal Mamba (single-stream or two-stream)
         if self.dual_stream:
             z_long,   _ = self.temporal_mamba(encoded)          # all T=6 → H_l
@@ -297,11 +397,15 @@ class DroughtMamba(nn.Module):
         # Step 3: local spatial refinement with residual
         spatial_local = z_attn + self.local_refine(z_attn)     # (B, 32, H, W)
 
+        # STS post: 4-direction axial scan on temporal summary (refines spatial patterns).
+        if self._sts_post is not None:
+            spatial_local = self._sts_post(spatial_local)       # (B, 32, H, W)
+
         # v3 optional: bidirectional Hilbert spatial Mamba (applied after local_refine)
         if self.spatial_mamba:
             spatial_local = self.spatial_mamba(spatial_local)   # (B, 32, H, W)
 
-        # Step 4: patch spatial Transformer (skipped when use_patch_transformer=False)
+        # Step 4: patch spatial Transformer (skipped when patch_spatial=False)
         h_pixel = self.pixel_proj(spatial_local)               # (B, 64, H, W)
         if self.patch_spatial:
             h_patch = self.patch_transformer(spatial_local)    # (B, 64, H, W)
@@ -314,6 +418,10 @@ class DroughtMamba(nn.Module):
         #   or just memorises the persist branch for lead=1.
         if self.persist_branch:
             persist = self.persist_proj(x[:, 13:17, -1, :, :])  # (B, 32, H, W)
+            # STX Fix 2: learned gate — each per-lead model finds its own optimal
+            # weighting. L1→scale≈1.0; L2/L3→lower, forcing meteorological pathway.
+            if self.persist_scale is not None:
+                persist = persist * torch.clamp(self.persist_scale, min=0.0)
         else:
             persist = torch.zeros(x.shape[0], 32, x.shape[-2], x.shape[-1],
                                   device=x.device, dtype=x.dtype)
@@ -345,9 +453,9 @@ class DroughtMamba(nn.Module):
 
 # ── Physics-fusion variant ──────────────────────────────────────────────────────
 
-class DroughtNetV2PhysicsFusion(DroughtMamba):
+class DroughtMambaPhysicsFusion(DroughtMamba):
     """
-    DroughtNetV2 + physics-feature injection at the post-Mamba fusion point.
+    DroughtMamba + physics-feature injection at the post-Mamba fusion point.
 
     The dataset (PhysicsDroughtDataset) returns x with shape
     (B, 49, T, H, W) where channels 0:31 are the standard spatial/TC channels
@@ -355,7 +463,7 @@ class DroughtNetV2PhysicsFusion(DroughtMamba):
     all spatial positions and all timesteps).
 
     This model:
-      1. Passes only x[:, :31] through the standard DroughtNetV2 backbone
+      1. Passes only x[:, :31] through the standard DroughtMamba backbone
          to produce h_fused (B, 32, H, W)
       2. Extracts x_phys = x[:, 31:, 0, 0, 0]  (B, 18) — any spatial position works
       3. Projects: phys_emb = phys_proj(x_phys)  (B, 32)

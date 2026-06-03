@@ -79,8 +79,8 @@ TC_LABELS = {
 
 def ckpt_path(seed: int, lead: int) -> str:
     if lead == 1:
-        return f"checkpoints/v3_temporal_seed_{seed}/best_model.pt"
-    return f"checkpoints/v3_temporal_lead{lead}_seed_{seed}/best_model.pt"
+        return f"checkpoints/mamba_dual_seed_{seed}/best_model.pt"
+    return f"checkpoints/mamba_dual_lead{lead}_seed_{seed}/best_model.pt"
 
 
 def build_cfg(lead: int) -> CRISPConfig:

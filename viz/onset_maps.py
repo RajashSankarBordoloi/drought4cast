@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Onset detection maps: v3_temporal (seed 42) on all 6 onset pairs.
+Onset detection maps: mamba_dual (seed 42) on all 6 onset pairs.
 
 For each pair, 4 panels:
   1. Ground truth class map (SEV / MOD / ND / ocean)
@@ -31,9 +31,9 @@ from data.dataset import DroughtDataset
 
 ONSET_JSON = "onset_eval_pairs.json"
 V3_CKPTS = {
-    1: "checkpoints/v3_temporal_seed_42/best_model.pt",
-    2: "checkpoints/v3_temporal_lead2_seed_42/best_model.pt",
-    3: "checkpoints/v3_temporal_lead3_seed_42/best_model.pt",
+    1: "checkpoints/mamba_dual_seed_42/best_model.pt",
+    2: "checkpoints/mamba_dual_lead2_seed_42/best_model.pt",
+    3: "checkpoints/mamba_dual_lead3_seed_42/best_model.pt",
 }
 THR = 0.20
 OUT = Path("experiments/onset_detection_maps.png")
@@ -177,7 +177,7 @@ def main():
         ax3.legend(fontsize=7); ax3.grid(alpha=0.3)
 
     fig.suptitle(
-        "v3_temporal onset detection (seed 42) — 6 onset pairs\n"
+        "mamba_dual onset detection (seed 42) — 6 onset pairs\n"
         "Red=correct, Purple=missed, Orange=false alarm",
         fontsize=12, y=1.01,
     )

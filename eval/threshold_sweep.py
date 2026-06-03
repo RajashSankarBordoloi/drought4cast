@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Threshold recalibration diagnostic for v3_temporal.
+Threshold recalibration diagnostic for mamba_dual.
 
 Question: Is P(SEV) on true-SEV pixels at onset windows statistically distinguishable
 from P(SEV) on land pixels in matched non-onset (climatologically calm) test windows?
@@ -38,9 +38,9 @@ from data.dataset import DroughtDataset
 ONSET_JSON     = "onset_eval_pairs.json"
 NON_ONSET_JSON = "non_onset_eval_pairs.json"
 V3_CKPTS = {
-    1: "checkpoints/v3_temporal_seed_42/best_model.pt",
-    2: "checkpoints/v3_temporal_lead2_seed_42/best_model.pt",
-    3: "checkpoints/v3_temporal_lead3_seed_42/best_model.pt",
+    1: "checkpoints/mamba_dual_seed_42/best_model.pt",
+    2: "checkpoints/mamba_dual_lead2_seed_42/best_model.pt",
+    3: "checkpoints/mamba_dual_lead3_seed_42/best_model.pt",
 }
 
 THRESHOLDS = [0.05, 0.10, 0.15, 0.20, 0.25, 0.33]
@@ -97,7 +97,7 @@ def main():
         m.load_state_dict(ck["model_state"])
         m.eval()
         v3_models[L] = m
-        print(f"v3_temporal L={L} loaded  val_HSS={ck.get('best_score', float('nan')):.4f}")
+        print(f"mamba_dual L={L} loaded  val_HSS={ck.get('best_score', float('nan')):.4f}")
 
     def run_pair(p):
         t_idx = int(p["t_idx"]); L = int(p["lead"]); tgt = int(p["target_idx"])
@@ -256,7 +256,7 @@ def main():
     axes[2].set_title("ROC: separability")
     axes[2].legend(); axes[2].grid(alpha=0.3)
 
-    fig.suptitle("v3_temporal threshold recalibration — onset vs matched controls", y=1.02)
+    fig.suptitle("mamba_dual threshold recalibration — onset vs matched controls", y=1.02)
     fig.tight_layout()
     fig.savefig(OUT_PNG, dpi=110, bbox_inches="tight")
     print(f"\nSaved figure: {OUT_PNG}")

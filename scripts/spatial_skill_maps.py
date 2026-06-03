@@ -32,10 +32,10 @@ LEADS    = [1, 2, 3]
 H, W     = 129, 135
 
 CKPT_DIRS = {
-    (seed, 1): f"checkpoints/v3_temporal_seed_{seed}"
+    (seed, 1): f"checkpoints/mamba_dual_seed_{seed}"
     for seed in SEEDS
 } | {
-    (seed, lead): f"checkpoints/v3_temporal_lead{lead}_seed_{seed}"
+    (seed, lead): f"checkpoints/mamba_dual_lead{lead}_seed_{seed}"
     for seed in SEEDS for lead in [2, 3]
 }
 

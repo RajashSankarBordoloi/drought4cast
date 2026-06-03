@@ -1,4 +1,4 @@
-# models/temporal_mamba.py
+# models/mamba_block.py
 
 """
 Per-pixel Temporal Mamba — drop-in replacement for ConvGRU + TemporalAttention.
@@ -48,7 +48,7 @@ class TemporalMambaBlock(nn.Module):
 
     Parameters
     ----------
-    d_model  : int    Channel dimension (= enc_block2_out = 64).
+    d_model  : int    Channel dimension (= fuse_channels = 64).
     d_state  : int    SSM hidden state size N (default 16).
     d_conv   : int    Depthwise conv kernel over the T sequence (default 4).
     expand   : int    Inner expansion; d_inner = d_model × expand.
@@ -148,6 +148,170 @@ def _hilbert_order(H: int, W: int) -> torch.Tensor:
     pairs.sort()
     flat_indices = [idx for _, idx in pairs]
     return torch.tensor(flat_indices, dtype=torch.long)
+
+
+class AxialSpatialMamba(nn.Module):
+    """
+    4-direction axial spatial Mamba for 2D geographic grids.
+
+    Scans the spatial grid in 4 directions:
+      row-forward  (left → right  along each row,    sequence length = W)
+      row-backward (right → left  along each row)
+      col-forward  (top  → bottom along each column, sequence length = H)
+      col-backward (bottom → top  along each column)
+
+    Each pixel receives context from every other pixel in its ENTIRE row
+    AND its entire column — true 2D spatial propagation without the 1D
+    approximation of Hilbert / raster curves.
+
+    Why axial over Hilbert for geographic patterns:
+      - Monsoon / IOD drought tracks are fundamentally row/column-aligned
+        (north–south moisture bands, east–west jet streams)
+      - Hilbert is a space-filling curve approximation; axial is exact 2D
+      - Row scan length (W=135) and col scan length (H=129) are short
+        sequences — Mamba excels here (no vanishing gradient, linear time)
+
+    Parameters
+    ----------
+    d_model : int    Channel dimension of feature maps (= feat_channels = 32).
+    d_state  : int   SSM hidden state size N (default 16).
+    d_conv   : int   Depthwise conv width inside Mamba (default 4).
+    expand   : int   Inner expansion; d_inner = d_model × expand (default 2).
+    dropout  : float Dropout on combined row+col output (default 0.1).
+    init_zero: bool  Zero-init out_proj so module is identity at training start.
+
+    Input / output: (B, C, H, W) → (B, C, H, W)
+
+    Parameter count (d_model=32, d_state=16, expand=2): ≈ 19,904
+      — same as SpatialMambaLayer (Hilbert bidirectional)
+    """
+
+    def __init__(self, d_model: int,
+                 d_state: int = 16, d_conv: int = 4,
+                 expand: int = 2, dropout: float = 0.1,
+                 init_zero: bool = True):
+        super().__init__()
+        if not _MAMBA_AVAILABLE:
+            raise ImportError("mamba_ssm is required for AxialSpatialMamba.")
+        self.norm      = nn.LayerNorm(d_model)
+        self.mamba_row = MambaSSM(d_model=d_model, d_state=d_state,
+                                  d_conv=d_conv, expand=expand)
+        self.mamba_col = MambaSSM(d_model=d_model, d_state=d_state,
+                                  d_conv=d_conv, expand=expand)
+        self.drop      = nn.Dropout(dropout)
+        if init_zero:
+            # Zero-init output projections → module is exact identity at init.
+            # Residual pathway is untouched; learning starts from the same point
+            # as without this module, then spatial context is added gradually.
+            nn.init.zeros_(self.mamba_row.out_proj.weight)
+            nn.init.zeros_(self.mamba_col.out_proj.weight)
+
+    def forward(self, z: torch.Tensor) -> torch.Tensor:
+        """z : (B, C, H, W) → (B, C, H, W)"""
+        B, C, H, W = z.shape
+        x  = z.permute(0, 2, 3, 1)        # (B, H, W, C)
+        xn = self.norm(x)                  # pre-norm over C
+
+        # ── Row scans (sequence length = W, B*H independent sequences) ──────
+        xr       = xn.reshape(B * H, W, C)
+        row_out  = self.mamba_row(xr) + self.mamba_row(xr.flip(1)).flip(1)
+        row_out  = row_out.reshape(B, H, W, C)
+
+        # ── Column scans (sequence length = H, B*W independent sequences) ───
+        xc       = xn.permute(0, 2, 1, 3).contiguous().reshape(B * W, H, C)
+        col_out  = self.mamba_col(xc) + self.mamba_col(xc.flip(1)).flip(1)
+        col_out  = col_out.reshape(B, W, H, C).permute(0, 2, 1, 3)
+
+        # Residual: original + dropped combined spatial output
+        out = x + self.drop(row_out + col_out)   # (B, H, W, C)
+        return out.permute(0, 3, 1, 2)            # (B, C, H, W)
+
+
+class BiTemporalMambaBlock(nn.Module):
+    """
+    Per-pixel temporal Mamba block with optional stacking and bidirectionality.
+
+    Identical interface to TemporalMambaBlock.  Use this when either
+    ``n_layers > 1`` (stacked residual blocks) or ``bidirectional=True``
+    (forward + reverse scan over the T axis, both directions summed).
+
+    For n_layers=1 bidirectional=False the behaviour is numerically identical
+    to TemporalMambaBlock; the only difference is module names
+    (``norms.0`` / ``mambs_fwd.0`` vs ``norm`` / ``mamba``).
+
+    Parameters
+    ----------
+    n_layers     : int    Number of stacked Mamba layers (default 1).
+    bidirectional: bool   Run T-axis scan in both directions and sum (default False).
+    """
+
+    def __init__(
+        self,
+        d_model:       int   = 64,
+        d_state:       int   = 16,
+        d_conv:        int   = 4,
+        expand:        int   = 1,
+        dropout:       float = 0.15,
+        n_layers:      int   = 1,
+        bidirectional: bool  = False,
+    ):
+        super().__init__()
+
+        if not _MAMBA_AVAILABLE:
+            raise ImportError(
+                "mamba_ssm is not installed.\n"
+                "Install: pip install mamba-ssm  (requires CUDA >= 11.6)"
+            )
+
+        self.bidirectional = bidirectional
+
+        self.norms     = nn.ModuleList(
+            [nn.LayerNorm(d_model) for _ in range(n_layers)]
+        )
+        self.mambs_fwd = nn.ModuleList(
+            [MambaSSM(d_model=d_model, d_state=d_state, d_conv=d_conv, expand=expand)
+             for _ in range(n_layers)]
+        )
+        if bidirectional:
+            self.mambs_bwd = nn.ModuleList(
+                [MambaSSM(d_model=d_model, d_state=d_state, d_conv=d_conv, expand=expand)
+                 for _ in range(n_layers)]
+            )
+        else:
+            self.mambs_bwd = None
+
+        self.drop = nn.Dropout(dropout)
+
+    def forward(
+        self, encoded: List[torch.Tensor]
+    ) -> Tuple[torch.Tensor, List[torch.Tensor]]:
+        """
+        encoded : List[T × (B, C, H', W')]
+        Returns z_attn (B, C, H', W'), all_h List[T × (B, C, H', W')]
+        """
+        B, C, Hp, Wp = encoded[0].shape
+        T = len(encoded)
+
+        x = torch.stack(encoded, dim=1)            # (B, T, C, H', W')
+        x = x.permute(0, 3, 4, 1, 2).contiguous() # (B, H', W', T, C)
+        x = x.reshape(B * Hp * Wp, T, C)           # (B·H'·W', T, C)
+
+        y = x
+        for i, (norm, mamba_fwd) in enumerate(zip(self.norms, self.mambs_fwd)):
+            xn = norm(y)
+            if self.bidirectional:
+                out = mamba_fwd(xn) + self.mambs_bwd[i](xn.flip(1)).flip(1)
+            else:
+                out = mamba_fwd(xn)
+            y = y + self.drop(out)
+
+        y = y.reshape(B, Hp, Wp, T, C)             # (B, H', W', T, C)
+        y = y.permute(0, 3, 4, 1, 2).contiguous()  # (B, T, C, H', W')
+
+        all_h  = [y[:, t, :, :, :] for t in range(T)]
+        z_attn = all_h[-1]
+
+        return z_attn, all_h
 
 
 class SpatialMambaLayer(nn.Module):

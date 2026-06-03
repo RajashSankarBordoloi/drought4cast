@@ -3,7 +3,7 @@
 #
 # Usage:
 #   ./submit.sh python train.py --lead 1 --seed 42
-#   ./submit.sh python multiseed_train.py --lead 1
+#   ./submit.sh python train_multiseed.py --lead 1
 #
 # Logs : jobs/logs/<script>_<timestamp>_<jobid>.out / .err
 # Check: ./jobs/check.sh
@@ -21,8 +21,8 @@ if [ $# -eq 0 ] || [ "$1" = "--help" ] || [ "$1" = "-h" ]; then
     echo ""
     echo "  Examples:"
     echo "    ./submit.sh python train.py --lead 1 --seed 42"
-    echo "    ./submit.sh python multiseed_train.py --lead 1"
-    echo "    ./submit.sh python multiseed_train.py --lead 2"
+    echo "    ./submit.sh python train_multiseed.py --lead 1"
+    echo "    ./submit.sh python train_multiseed.py --lead 2"
     echo ""
     echo "  Monitor: tail -f jobs/logs/<name>_<jobid>.out"
     echo "  Status:  ./jobs/check.sh"
@@ -96,7 +96,7 @@ rm -f "${JOB_SCRIPT}"
 LOG_FILE="${LOG_PREFIX}_${JOB_ID}.out"
 
 # Auto-start watcher on login node (live progress + final notification to phone)
-LABEL="${SCRIPT} $(echo "$@" | grep -oP '\-\-backbone \S+|\-\-lead \S+' | tr '\n' ' ')"
+LABEL="${SCRIPT} $(echo "$@" | grep -oP '\-\-backbone \S+|\-\-lead \S+|\-\-exp_tag \S+|\-\-no_\S+|\-\-seq_len \S+' | tr '\n' ' ')"
 nohup bash "${PROJECT_DIR}/jobs/watch_job.sh" \
     "${JOB_ID}" "${LOG_FILE}" "${LABEL}" \
     > "${PROJECT_DIR}/jobs/logs/watch_${JOB_ID}.log" 2>&1 &

@@ -106,7 +106,7 @@ Job: ${JOB_ID}
 Mean HSS: <code>${MEAN_HSS:-n/a}</code>   Mean CRPSS: <code>${MEAN_CRPSS:-n/a}</code>
 Kendall log_vars: <code>${FINAL_LOGVARS:-n/a}</code>
 
-<b>Baselines (v3_temporal, lead=1)</b>
+<b>Baselines (mamba_dual, lead=1)</b>
 HSS=0.4488±0.003  CRPSS=0.3697±0.013  (5-seed cal)"
 
 # ── Single seed ───────────────────────────────────────────────────────────────

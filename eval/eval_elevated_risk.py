@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Elevated-risk evaluation for v3_temporal (5 seeds × 3 leads = 15 checkpoints).
+Elevated-risk evaluation for mamba_dual (5 seeds × 3 leads = 15 checkpoints).
 
 Adds threshold-based metrics alongside the existing HSS/CRPSS:
   - recall_SEV@thr  : fraction of true-SEV pixels with P(SEV) > thr (test set)
@@ -47,8 +47,8 @@ OUT_PNG  = OUT_DIR / "eval_elevated_risk.png"
 
 def ckpt_path(lead: int, seed: int) -> str:
     if lead == 1:
-        return f"checkpoints/v3_temporal_seed_{seed}/best_model.pt"
-    return f"checkpoints/v3_temporal_lead{lead}_seed_{seed}/best_model.pt"
+        return f"checkpoints/mamba_dual_seed_{seed}/best_model.pt"
+    return f"checkpoints/mamba_dual_lead{lead}_seed_{seed}/best_model.pt"
 
 
 def build_cfg(lead: int) -> CRISPConfig:
@@ -328,7 +328,7 @@ def main():
         ax.grid(alpha=0.3)
         ax.set_xticks(THRS)
 
-    fig.suptitle("v3_temporal elevated-risk metrics (5-seed mean ± std)", y=1.02)
+    fig.suptitle("mamba_dual elevated-risk metrics (5-seed mean ± std)", y=1.02)
     fig.tight_layout()
     fig.savefig(OUT_PNG, dpi=110, bbox_inches="tight")
     print(f"Saved PNG:  {OUT_PNG}")

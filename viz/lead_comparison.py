@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-# visualization/plot_v3_lead_comparison.py
+# viz/lead_comparison.py
 """
-Compare v3_temporal vs v3_full across lead=1/2/3 for selected test months.
+Compare mamba_dual vs mamba_full across lead=1/2/3 for selected test months.
 
-Loads 6 prediction npz files (generate_predictions_v3.py must have been run first).
+Loads 6 prediction npz files (generate_predictions.py must have been run first).
 Aligns samples by valid_t (same input window across leads).
 Auto-selects the N most SEV-heavy test months at lead=1.
 
 Layout per figure (one figure per selected input window):
   3 rows (lead=1, lead=2, lead=3)
-  5 cols: Ground Truth | v3_temporal pred | v3_full pred |
-          v3_temporal P(SEV) | v3_full P(SEV)
+  5 cols: Ground Truth | mamba_dual pred | mamba_full pred |
+          mamba_dual P(SEV) | mamba_full P(SEV)
 
 Usage:
     python visualization/plot_v3_lead_comparison.py
@@ -74,12 +74,12 @@ def _metrics(pred: np.ndarray, gt: np.ndarray, mask: np.ndarray) -> str:
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 NPZ_PATHS = {
-    ("temporal", 1): os.path.join(BASE_DIR, "predictions_v3_temporal_lead1.npz"),
-    ("temporal", 2): os.path.join(BASE_DIR, "predictions_v3_temporal_lead2.npz"),
-    ("temporal", 3): os.path.join(BASE_DIR, "predictions_v3_temporal_lead3.npz"),
-    ("full",     1): os.path.join(BASE_DIR, "predictions_v3_full_lead1.npz"),
-    ("full",     2): os.path.join(BASE_DIR, "predictions_v3_full_lead2.npz"),
-    ("full",     3): os.path.join(BASE_DIR, "predictions_v3_full_lead3.npz"),
+    ("temporal", 1): os.path.join(BASE_DIR, "predictions_mamba_dual_lead1.npz"),
+    ("temporal", 2): os.path.join(BASE_DIR, "predictions_mamba_dual_lead2.npz"),
+    ("temporal", 3): os.path.join(BASE_DIR, "predictions_mamba_dual_lead3.npz"),
+    ("full",     1): os.path.join(BASE_DIR, "predictions_mamba_full_lead1.npz"),
+    ("full",     2): os.path.join(BASE_DIR, "predictions_mamba_full_lead2.npz"),
+    ("full",     3): os.path.join(BASE_DIR, "predictions_mamba_full_lead3.npz"),
 }
 
 
@@ -102,7 +102,7 @@ def load_all() -> dict[tuple, dict]:
         if not os.path.exists(path):
             raise FileNotFoundError(
                 f"Missing: {path}\n"
-                f"Run first: ./gpu_run.sh python generate_predictions_v3.py "
+                f"Run first: ./gpu_run.sh python generate_predictions.py "
                 f"--backbone v3_{key[0]} --lead {key[1]}"
             )
         data[key] = load_npz(path)
@@ -209,10 +209,10 @@ def make_figure(data: dict, t_val: int, dpi: int, out_path: str) -> None:
         axes[row, 0].spines["left"].set_linewidth(3)
         axes[row, 0].spines["left"].set_color(lead_color)
 
-        # Col 1: v3_temporal predicted class
+        # Col 1: mamba_dual predicted class
         axes[row, 1].imshow(tp_disp, cmap=cmap_cls, norm=norm_cls, **imshow_kw)
         axes[row, 1].set_facecolor("#B0B0B0")
-        style_map_axis(axes[row, 1], "v3_temporal\nPred class", fontsize=9)
+        style_map_axis(axes[row, 1], "mamba_dual\nPred class", fontsize=9)
         axes[row, 1].text(
             0.02, 0.02, _metrics(t_pred, gt_raw, mask),
             transform=axes[row, 1].transAxes, fontsize=7,
@@ -221,10 +221,10 @@ def make_figure(data: dict, t_val: int, dpi: int, out_path: str) -> None:
                       edgecolor="#cccccc", alpha=0.92),
         )
 
-        # Col 2: v3_full predicted class
+        # Col 2: mamba_full predicted class
         axes[row, 2].imshow(fp_disp, cmap=cmap_cls, norm=norm_cls, **imshow_kw)
         axes[row, 2].set_facecolor("#B0B0B0")
-        style_map_axis(axes[row, 2], "v3_full\nPred class", fontsize=9)
+        style_map_axis(axes[row, 2], "mamba_full\nPred class", fontsize=9)
         axes[row, 2].text(
             0.02, 0.02, _metrics(f_pred, gt_raw, mask),
             transform=axes[row, 2].transAxes, fontsize=7,
@@ -233,15 +233,15 @@ def make_figure(data: dict, t_val: int, dpi: int, out_path: str) -> None:
                       edgecolor="#cccccc", alpha=0.92),
         )
 
-        # Col 3: v3_temporal P(SEV)
+        # Col 3: mamba_dual P(SEV)
         im = axes[row, 3].imshow(tpsev_disp, cmap=PSEV_CMAP, vmin=0, vmax=1, **imshow_kw)
         axes[row, 3].set_facecolor("#B0B0B0")
-        style_map_axis(axes[row, 3], "v3_temporal\nP(SEV)", fontsize=9)
+        style_map_axis(axes[row, 3], "mamba_dual\nP(SEV)", fontsize=9)
 
-        # Col 4: v3_full P(SEV)
+        # Col 4: mamba_full P(SEV)
         axes[row, 4].imshow(fpsev_disp, cmap=PSEV_CMAP, vmin=0, vmax=1, **imshow_kw)
         axes[row, 4].set_facecolor("#B0B0B0")
-        style_map_axis(axes[row, 4], "v3_full\nP(SEV)", fontsize=9)
+        style_map_axis(axes[row, 4], "mamba_full\nP(SEV)", fontsize=9)
 
     # Shared colorbar for P(SEV)
     cbar_ax = fig.add_axes([0.92, 0.12, 0.010, 0.72])

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-Onset-pair diagnostic: V5 (seed 42, job 47449) vs v3_temporal (seed 42).
+Onset-pair diagnostic: V5 (seed 42, job 47449) vs mamba_dual (seed 42).
 
 For each of the 6 (t, lead) pairs in onset_eval_pairs.json:
   - Run V5 forward → extract P(SEV) map at the relevant lead
-  - Run v3_temporal forward (per-lead checkpoint) → extract P(SEV) map
+  - Run mamba_dual forward (per-lead checkpoint) → extract P(SEV) map
   - Compute onset-specific metrics on true-SEV pixels for the target month
-  - Plot 6-row × 3-col PNG: GT class | v3_temporal P(SEV) | V5 P(SEV)
+  - Plot 6-row × 3-col PNG: GT class | mamba_dual P(SEV) | V5 P(SEV)
 
 Outputs:
   experiments/onset_v5_vs_v3temporal.json
@@ -40,9 +40,9 @@ from data.dataset import DroughtDataset, MultiTaskDroughtDataset
 ONSET_JSON = "onset_eval_pairs.json"
 V5_CKPT    = "checkpoints/v5_lead_conditioned_seed_42/best_model.pt"
 V3_CKPTS   = {
-    1: "checkpoints/v3_temporal_seed_42/best_model.pt",
-    2: "checkpoints/v3_temporal_lead2_seed_42/best_model.pt",
-    3: "checkpoints/v3_temporal_lead3_seed_42/best_model.pt",
+    1: "checkpoints/mamba_dual_seed_42/best_model.pt",
+    2: "checkpoints/mamba_dual_lead2_seed_42/best_model.pt",
+    3: "checkpoints/mamba_dual_lead3_seed_42/best_model.pt",
 }
 
 OUT_DIR  = Path("experiments")
@@ -161,7 +161,7 @@ def main():
     print(f"V5    loaded: epoch={ckpt5.get('epoch','?')}  "
           f"val_HSS={ckpt5.get('best_score', float('nan')):.4f}")
 
-    # ── Load v3_temporal per-lead models ──────────────────────────────────────
+    # ── Load mamba_dual per-lead models ──────────────────────────────────────
     v3_models = {}
     for L, path in V3_CKPTS.items():
         cfg_L = build_v3_cfg()
@@ -214,7 +214,7 @@ def main():
             "target_month": tgt_mo,
             "lead":         lead,
             "target_sev_pct": float(p["target_sev"]),
-            "v3_temporal":  m_v3,
+            "mamba_dual":  m_v3,
             "v5":           m_v5,
             "delta_recall_sev": m_v5["recall_sev_at_0.33"] - m_v3["recall_sev_at_0.33"],
             "delta_mean_psev":  m_v5["mean_psev_on_sev"]   - m_v3["mean_psev_on_sev"],
@@ -242,10 +242,10 @@ def main():
         axes[r, 0].set_title(f"GT: {P['title']}", fontsize=9)
         axes[r, 0].axis("off")
 
-        for c, key, label in [(1, "v3", "v3_temporal P(SEV)"), (2, "v5", "V5 P(SEV)")]:
+        for c, key, label in [(1, "v3", "mamba_dual P(SEV)"), (2, "v5", "V5 P(SEV)")]:
             arr = np.where(mask, P[key], np.nan)
             im  = axes[r, c].imshow(arr, cmap="Reds", vmin=0.0, vmax=0.5, origin="lower")
-            m   = P["metrics"]["v3_temporal" if key == "v3" else "v5"]
+            m   = P["metrics"]["mamba_dual" if key == "v3" else "v5"]
             axes[r, c].set_title(
                 f"{label}\nmean_P(SEV|true SEV)={m['mean_psev_on_sev']:.3f}  "
                 f"recall@0.33={m['recall_sev_at_0.33']:.3f}",
@@ -254,7 +254,7 @@ def main():
             axes[r, c].axis("off")
             fig.colorbar(im, ax=axes[r, c], fraction=0.04, pad=0.02)
 
-    fig.suptitle("Onset diagnostic: v3_temporal (seed 42) vs V5 (seed 42, gate=0.05)",
+    fig.suptitle("Onset diagnostic: mamba_dual (seed 42) vs V5 (seed 42, gate=0.05)",
                  fontsize=12, y=1.0)
     fig.tight_layout()
     fig.savefig(OUT_PNG, dpi=110, bbox_inches="tight")
@@ -267,10 +267,10 @@ def main():
 
     summary = {
         "n_pairs":  len(results),
-        "v3_temporal": {
-            "mean_psev_on_sev":   agg("mean_psev_on_sev",   "v3_temporal"),
-            "recall_sev_at_0.33": agg("recall_sev_at_0.33", "v3_temporal"),
-            "f1_sev":             agg("f1_sev",             "v3_temporal"),
+        "mamba_dual": {
+            "mean_psev_on_sev":   agg("mean_psev_on_sev",   "mamba_dual"),
+            "recall_sev_at_0.33": agg("recall_sev_at_0.33", "mamba_dual"),
+            "f1_sev":             agg("f1_sev",             "mamba_dual"),
         },
         "v5": {
             "mean_psev_on_sev":   agg("mean_psev_on_sev",   "v5"),
@@ -284,13 +284,13 @@ def main():
     print(f"Saved JSON:   {OUT_JSON}")
 
     print("\n=== Onset summary (mean ± std across 6 pairs) ===")
-    print(f"  v3_temporal  mean_P(SEV|true SEV) = {summary['v3_temporal']['mean_psev_on_sev'][0]:.3f} "
-          f"± {summary['v3_temporal']['mean_psev_on_sev'][1]:.3f}")
+    print(f"  mamba_dual  mean_P(SEV|true SEV) = {summary['mamba_dual']['mean_psev_on_sev'][0]:.3f} "
+          f"± {summary['mamba_dual']['mean_psev_on_sev'][1]:.3f}")
     print(f"  V5           mean_P(SEV|true SEV) = {summary['v5']['mean_psev_on_sev'][0]:.3f} "
           f"± {summary['v5']['mean_psev_on_sev'][1]:.3f}")
-    print(f"  v3_temporal  recall_SEV@0.33      = {summary['v3_temporal']['recall_sev_at_0.33'][0]:.3f}")
+    print(f"  mamba_dual  recall_SEV@0.33      = {summary['mamba_dual']['recall_sev_at_0.33'][0]:.3f}")
     print(f"  V5           recall_SEV@0.33      = {summary['v5']['recall_sev_at_0.33'][0]:.3f}")
-    print(f"  v3_temporal  f1_sev              = {summary['v3_temporal']['f1_sev'][0]:.3f}")
+    print(f"  mamba_dual  f1_sev              = {summary['mamba_dual']['f1_sev'][0]:.3f}")
     print(f"  V5           f1_sev              = {summary['v5']['f1_sev'][0]:.3f}")
 
 

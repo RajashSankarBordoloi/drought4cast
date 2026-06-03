@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Zone-level elevated-risk evaluation for v3_temporal (5 seeds × 3 leads).
+Zone-level elevated-risk evaluation for mamba_dual (5 seeds × 3 leads).
 
 Instead of pixel-level P(SEV), aggregates mean P(SEV) per agroclimatic zone.
 Question: does zone-level pooling raise AUC above the pixel-level baseline?
@@ -75,8 +75,8 @@ def assign_zones(lats_pix: np.ndarray, lons_pix: np.ndarray) -> np.ndarray:
 
 def ckpt_path(lead: int, seed: int) -> str:
     if lead == 1:
-        return f"checkpoints/v3_temporal_seed_{seed}/best_model.pt"
-    return f"checkpoints/v3_temporal_lead{lead}_seed_{seed}/best_model.pt"
+        return f"checkpoints/mamba_dual_seed_{seed}/best_model.pt"
+    return f"checkpoints/mamba_dual_lead{lead}_seed_{seed}/best_model.pt"
 
 
 def build_cfg(lead: int) -> CRISPConfig:

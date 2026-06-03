@@ -241,7 +241,7 @@ def load_data() -> dict:
     data: dict = {"mask": mask}
 
     for lead in [1, 2, 3]:
-        npz   = np.load(PRED_DIR / f"predictions_v3_temporal_lead{lead}.npz",
+        npz   = np.load(PRED_DIR / f"predictions_mamba_dual_lead{lead}.npz",
                         allow_pickle=True)
         dates = npz["target_dates"]
         matches = np.where(dates == "Oct 2018")[0]
@@ -264,43 +264,54 @@ def load_data() -> dict:
 # ── Figure assembly ──────────────────────────────────────────────────────────
 
 def build_figure(data: dict) -> plt.Figure:
-    """Assemble the 3×3 case study figure."""
+    """Assemble the 3×3 case study figure (4-column GridSpec: map | map | cb | hist)."""
+    import matplotlib.gridspec as gridspec
+
     mask = data["mask"]
 
-    fig, axes = plt.subplots(3, 3, figsize=(12, 11))
-    fig.subplots_adjust(
-        left=0.13, right=0.93, top=0.94, bottom=0.01,
-        hspace=0.06, wspace=0.04,
+    fig = plt.figure(figsize=(13, 11))
+    # 5 logical columns: GT map | P(SEV) map | colorbar strip | spacer | histogram
+    # The spacer column (col 3) gives a clean gap between colorbar ticks and histogram.
+    gs = gridspec.GridSpec(
+        3, 5,
+        figure=fig,
+        width_ratios=[1, 1, 0.05, 0.12, 1.25],
+        left=0.13, right=0.97, top=0.94, bottom=0.04,
+        hspace=0.06, wspace=0.05,
     )
 
-    im_ref = None   # AxesImage from first P(SEV) panel — used for shared colorbar
+    map_axes  = [[fig.add_subplot(gs[r, c]) for c in range(2)] for r in range(3)]
+    hist_axes = [fig.add_subplot(gs[r, 4]) for r in range(3)]
+    cax       = fig.add_subplot(gs[:, 2])   # colorbar spans all 3 rows
+
+    im_ref = None
 
     for row_i, lead in enumerate(LEADS):
         d = data[lead]
 
-        # Col 0: ground truth Oct 2018
-        draw_class_panel(axes[row_i, 0], data["gt_class"], mask)
+        draw_class_panel(map_axes[row_i][0], data["gt_class"], mask)
 
-        # Col 1: forecast P(SEV)
-        im = draw_psev_panel(axes[row_i, 1], d["probs_sev"], mask)
+        im = draw_psev_panel(map_axes[row_i][1], d["probs_sev"], mask)
         if im_ref is None:
             im_ref = im
 
-        # Col 2: P(SEV) histogram — SEV vs non-SEV pixel distributions
-        draw_histogram_panel(axes[row_i, 2], d["probs_sev"], d["true_class"], mask)
+        draw_histogram_panel(hist_axes[row_i], d["probs_sev"], d["true_class"], mask)
 
-    # ── Shared colorbar for col 1 ──────────────────────────────────────────
-    cb = fig.colorbar(im_ref, ax=axes[:, 1], shrink=0.85, pad=0.04)
+    # ── Shared colorbar in its own column ──────────────────────────────────
+    cb = fig.colorbar(im_ref, cax=cax)
+    cb.ax.yaxis.set_ticks_position("left")
+    cb.ax.yaxis.set_label_position("left")
     cb.set_label("P(SEV)", fontsize=9)
     cb.ax.tick_params(labelsize=8)
 
     # ── Column headers ─────────────────────────────────────────────────────
-    for col_i, header in enumerate(COL_HEADERS):
-        axes[0, col_i].set_title(header, fontsize=10, fontweight="bold", pad=6)
+    map_axes[0][0].set_title(COL_HEADERS[0], fontsize=10, fontweight="bold", pad=6)
+    map_axes[0][1].set_title(COL_HEADERS[1], fontsize=10, fontweight="bold", pad=6)
+    hist_axes[0].set_title(COL_HEADERS[2], fontsize=10, fontweight="bold", pad=6)
 
     # ── Row spine colour bars + rotated labels ─────────────────────────────
     for row_i, (color, label) in enumerate(zip(ROW_COLORS, ROW_LABELS)):
-        ax0 = axes[row_i, 0]
+        ax0 = map_axes[row_i][0]
         ax0.add_patch(plt.Rectangle(
             (-0.055, -0.02), 0.035, 1.04,
             transform=ax0.transAxes, color=color, clip_on=False, zorder=10,
