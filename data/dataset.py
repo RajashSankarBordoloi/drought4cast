@@ -241,6 +241,7 @@ class DroughtDataset(Dataset):
         self.N_pix      = int(mask.sum())
         self.valid_r, self.valid_c = np.where(mask)             # pixel → grid coords
 
+        self.cfg        = cfg
         self.seq_len    = cfg.seq_len
         self.lead       = cfg.lead
         self.T          = self.X_spatial.shape[0]
@@ -323,6 +324,20 @@ class DroughtDataset(Dataset):
             if self._physics_prior.shape != (self.T, self.H, self.W):
                 raise ValueError(
                     f"physics_prior shape mismatch: got {self._physics_prior.shape}, "
+                    f"expected ({self.T}, {self.H}, {self.W})"
+                )
+
+        # IB-1: 650-km Gaussian-smoothed SMP, time-varying (T, H, W).
+        self._smp_smooth: np.ndarray | None = None
+        _smooth_file = getattr(cfg, "smp_smooth_file", None)
+        if _smooth_file is not None:
+            sm_data = np.load(_smooth_file, allow_pickle=False)
+            if "smp_smooth" not in sm_data:
+                raise KeyError("smp_smooth_file missing key 'smp_smooth'")
+            self._smp_smooth = sm_data["smp_smooth"].astype(np.float32)
+            if self._smp_smooth.shape != (self.T, self.H, self.W):
+                raise ValueError(
+                    f"smp_smooth shape mismatch: got {self._smp_smooth.shape}, "
                     f"expected ({self.T}, {self.H}, {self.W})"
                 )
 
@@ -543,6 +558,16 @@ class DroughtDataset(Dataset):
                 prior_map[np.newaxis, np.newaxis], (1, sl, H, W)
             ).copy()                                                  # (1, sl, H, W)
             x_out = np.concatenate([x_out, prior_ch], axis=0)
+
+        # ── IB-1: 650-km smoothed SMP (time-varying) ─────────────────────────
+        if self._smp_smooth is not None:
+            sm_seq = self._smp_smooth[t - sl + 1 : t + 1]           # (sl, H, W)
+            x_out  = np.concatenate([x_out, sm_seq[np.newaxis]], axis=0)
+
+        # ── IB-3: VPD × (0.5 − SMP) interaction ─────────────────────────────
+        if getattr(self.cfg, "vpd_smp_interaction", False):
+            inter = x_out[5] * (0.5 - x_out[16])                    # (sl, H, W)
+            x_out = np.concatenate([x_out, inter[np.newaxis]], axis=0)
 
         x_tensor = torch.from_numpy(x_out)
         y_tensor = torch.from_numpy(y_cls_grid)

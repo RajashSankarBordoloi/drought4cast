@@ -95,6 +95,10 @@ def parse_args():
                    help="A4: set ordinal_lambda=0.0 (focal-only loss)")
     p.add_argument("--seq_len",        type=int, default=None,
                    help="A5: override sequence length (default=6; try 3, 9, 12)")
+    p.add_argument("--smp_smooth_file", type=str, default=None,
+                   help="IB-1: path to 650-km smoothed SMP npz. in_channels += 1.")
+    p.add_argument("--vpd_smp_interaction", action="store_true",
+                   help="IB-3: add VPD_z × (0.5 - SMP) interaction channel. in_channels += 1.")
     return p.parse_args()
 
 
@@ -123,6 +127,12 @@ def main():
     if args.no_month_enc:   cfg.month_encoding = False
     if args.no_ordinal:     cfg.ordinal_lambda = 0.0
     if args.seq_len is not None: cfg.seq_len = args.seq_len
+    if args.smp_smooth_file is not None:
+        cfg.smp_smooth_file = args.smp_smooth_file
+        cfg.in_channels += 1
+    if args.vpd_smp_interaction:
+        cfg.vpd_smp_interaction = True
+        cfg.in_channels += 1
 
     cfg.seed = args.seed
     seed_everything(cfg.seed)
