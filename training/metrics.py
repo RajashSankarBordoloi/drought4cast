@@ -188,12 +188,21 @@ def compute_all_metrics(logits: torch.Tensor,
     logits        : (B, 3, H, W)
     targets       : (B, H, W) int64, -1 = ignore
     sev_threshold : if set, predict SEV when P(SEV) > threshold (post-hoc decision boundary).
-                    CRPSS is always computed on raw probabilities regardless.
+                    CRPS/CRPSS always use raw probabilities regardless.
     """
+    with torch.no_grad():
+        probs, tgt = _valid_pixels(logits.detach(), targets)
+        model_crps_val = _ordinal_crps(probs, tgt) if tgt.numel() > 0 else float("nan")
+        climo = CLIMO_PROBS.to(tgt.device).unsqueeze(0).expand(tgt.numel(), -1)
+        climo_crps_val = _ordinal_crps(climo, tgt) if tgt.numel() > 0 else float("nan")
+        crpss_val = (1.0 - model_crps_val / climo_crps_val
+                     if climo_crps_val and climo_crps_val > 0 else float("nan"))
+
     return {
         "hss":        hss(logits, targets, sev_threshold),
         "macro_f1":   macro_f1(logits, targets, sev_threshold),
         "f1_sev":     f1_sev(logits, targets, sev_threshold),
         "recall_sev": recall_sev(logits, targets, sev_threshold),
-        "crpss":      crpss(logits, targets),
+        "crps":       model_crps_val,   # absolute (lower = better; ~0.12 at L1 calibrated)
+        "crpss":      crpss_val,        # relative to training climatology (higher = better)
     }

@@ -173,9 +173,9 @@ class Trainer:
                   f"trn_loss={train_m['loss_total']:.4f}  "
                   f"val_loss={val_m['loss_total']:.4f}  "
                   f"val_hss={val_m['hss']:.4f}  "
+                  f"val_crps={val_m['crps']:.4f}  "
                   f"val_crpss={val_m['crpss']:.4f}  "
-                  f"val_f1_sev={val_m['f1_sev']:.4f}  "
-                  f"val_recall_sev={val_m['recall_sev']:.4f}")
+                  f"val_f1_sev={val_m['f1_sev']:.4f}")
 
             history["train"].append(train_m)
             history["val"].append(val_m)

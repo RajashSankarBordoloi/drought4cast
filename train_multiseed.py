@@ -105,6 +105,12 @@ def run_one_seed(seed: int, cfg: CRISPConfig, backbone: str = "convgru",
     T = fit_temperature(trainer.model, data["val_loader"], device)
     print(f"  Temperature  T={T:.4f}")
 
+    # Persist T in checkpoint so generate_predictions.py can recover it
+    ckpt_path = os.path.join(cfg.checkpoint_dir, "best_model.pt")
+    ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+    ckpt["temperature"] = round(float(T), 6)
+    torch.save(ckpt, ckpt_path)
+
     # -- Collect calibrated val logits for threshold fitting ------------------
     trainer.model.eval()
     val_logits_list, val_targets_list = [], []

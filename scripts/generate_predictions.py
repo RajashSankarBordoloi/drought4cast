@@ -42,6 +42,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import CRISPConfig
 from models.drought_mamba import DroughtMamba
 from data.dataset import DroughtDataset
+from data.calibration import fit_temperature, apply_temperature
 
 
 MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -99,12 +100,19 @@ def resolve_npz(cfg: CRISPConfig) -> str:
 
 
 @torch.no_grad()
-def run_inference(model: DroughtMamba, loader, device: torch.device) -> np.ndarray:
-    """Raw softmax probs (N, 3, H, W) float32 — no temperature scaling."""
+def run_inference(model: DroughtMamba, loader, device: torch.device,
+                  T: float = 1.0) -> np.ndarray:
+    """
+    Calibrated softmax probs (N, 3, H, W) float32.
+    T is the temperature scaling factor fitted on the val set (default 1.0 = no scaling).
+    T < 1 sharpens (model is underconfident); T > 1 softens (overconfident).
+    """
     all_probs = []
     for x, _ in loader:
         x = x.to(device, non_blocking=True)
         logits = model(x)["logits"]              # (B, 3, H, W)
+        if T != 1.0:
+            logits = apply_temperature(logits, T)
         probs  = F.softmax(logits, dim=1)        # (B, 3, H, W)
         all_probs.append(probs.cpu().float().numpy())
     return np.concatenate(all_probs, axis=0)     # (N, 3, H, W)
@@ -150,8 +158,15 @@ def main():
 
     npz_path = resolve_npz(cfg)
     test_ds  = DroughtDataset(npz_path, cfg, "test")
+    val_ds   = DroughtDataset(npz_path, cfg, "val")
     loader   = torch.utils.data.DataLoader(
         test_ds, batch_size=cfg.batch_size, shuffle=False,
+        num_workers=cfg.num_workers,
+        pin_memory=(cfg.pin_memory and device.type == "cuda"),
+        drop_last=False,
+    )
+    val_loader = torch.utils.data.DataLoader(
+        val_ds, batch_size=cfg.batch_size, shuffle=False,
         num_workers=cfg.num_workers,
         pin_memory=(cfg.pin_memory and device.type == "cuda"),
         drop_last=False,
@@ -170,8 +185,22 @@ def main():
     score = ckpt.get("best_score", float("nan"))
     print(f"Loaded epoch {ep}  val_HSS={score:.4f}")
 
-    probs = run_inference(model, loader, device)   # (N, 3, H, W)
-    print(f"Inference done. P(SEV) mean={probs[:, 0].mean():.4f}")
+    # Temperature scaling: use saved T if available, otherwise refit on val set
+    T = ckpt.get("temperature", None)
+    if T is not None:
+        print(f"Temperature: T={T:.4f} (from checkpoint)")
+    else:
+        print("Temperature: not in checkpoint — refitting on val set...")
+        T = fit_temperature(model, val_loader, device)
+        print(f"Temperature: T={T:.4f} (refitted)")
+        # Persist T so future calls skip refitting
+        ckpt_cpu = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+        ckpt_cpu["temperature"] = round(float(T), 6)
+        torch.save(ckpt_cpu, ckpt_path)
+        print(f"  Saved T={T:.4f} back into {ckpt_path}")
+
+    probs = run_inference(model, loader, device, T=T)   # (N, 3, H, W)
+    print(f"Inference done (calibrated). P(SEV) mean={probs[:, 0].mean():.4f}")
 
     del model
     if device.type == "cuda":
@@ -218,9 +247,11 @@ def main():
         valid_t      = test_ds.valid_t.astype(np.int64),
         target_dates = np.array(target_dates, dtype=object),
         input_ranges = np.array(input_ranges, dtype=object),
+        temperature  = np.float32(T),
     )
-    print(f"\nSaved: {args.output}  (N={N}  H={H}  W={W})")
+    print(f"\nSaved: {args.output}  (N={N}  H={H}  W={W}  T={T:.4f})")
     print(f"Date range: {target_dates[0]} … {target_dates[-1]}")
+    print(f"Probabilities are CALIBRATED (temperature-scaled, T={T:.4f})")
 
 
 if __name__ == "__main__":
