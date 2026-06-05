@@ -33,7 +33,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from config import CRISPConfig
 from models.drought_mamba import DroughtMamba
@@ -87,8 +87,11 @@ def build_cfg(lead: int) -> CRISPConfig:
 
 
 @torch.no_grad()
-def infer_single(model, x, device):
+def infer_single(model, x, device, T: float = 1.0):
+    from data.calibration import apply_temperature
     logits = model(x.unsqueeze(0).to(device))["logits"]
+    if T != 1.0:
+        logits = apply_temperature(logits, T)
     return F.softmax(logits, dim=1)[0, 0].cpu().numpy()   # P(SEV), (H, W)
 
 
@@ -167,8 +170,9 @@ def main():
             cfg  = build_cfg(lead)
             model = DroughtMamba(cfg).to(device)
             ck    = torch.load(ckpt_path(lead, seed), map_location=device, weights_only=False)
-            model.load_state_dict(ck["model_state"])
+            model.load_state_dict(ck["model_state"], strict=False)
             model.eval()
+            T = float(ck.get("temperature", 1.0))
 
             # ── Onset pairs → zone-level P(SEV) ──────────────────────────────
             # For each zone: collect (mean_psev, sev_frac_in_zone) per onset pair
@@ -180,7 +184,7 @@ def main():
                 t_idx = int(p["t_idx"]); tgt = int(p["target_idx"])
                 if t_idx not in test_t2i[lead]: continue
                 x, _ = test_datasets[lead][test_t2i[lead][t_idx]]
-                p_sev = infer_single(model, x, device)
+                p_sev = infer_single(model, x, device, T=T)
                 gt = np.full((H, W), -1, dtype=np.int8)
                 gt[vr, vc] = y_all[tgt]
                 for zi in range(5):
@@ -198,7 +202,7 @@ def main():
                 t_idx = int(p["t_idx"]); tgt = int(p["target_idx"])
                 if t_idx not in test_t2i[lead]: continue
                 x, _ = test_datasets[lead][test_t2i[lead][t_idx]]
-                p_sev = infer_single(model, x, device)
+                p_sev = infer_single(model, x, device, T=T)
                 gt = np.full((H, W), -1, dtype=np.int8)
                 gt[vr, vc] = y_all[tgt]
                 for zi in range(5):

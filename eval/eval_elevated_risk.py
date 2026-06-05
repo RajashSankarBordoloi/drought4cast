@@ -27,7 +27,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from config import CRISPConfig
 from models.drought_mamba import DroughtMamba
@@ -61,20 +61,23 @@ def build_cfg(lead: int) -> CRISPConfig:
 
 
 @torch.no_grad()
-def infer_single(model, x, device):
-    """Run one sample (C, T, H, W) tensor → P(SEV) map (H, W) numpy."""
+def infer_single(model, x, device, T: float = 1.0):
+    """Run one sample (C, T, H, W) tensor → calibrated P(SEV) map (H, W) numpy."""
+    from data.calibration import apply_temperature
     x_in   = x.unsqueeze(0).to(device)
     logits = model(x_in)["logits"]                     # (1, 3, H, W)
+    if T != 1.0:
+        logits = apply_temperature(logits, T)
     probs  = F.softmax(logits, dim=1)[0]               # (3, H, W)
     return probs[0].cpu().numpy()                      # (H, W)
 
 
-def run_dataset(model, dataset, device):
+def run_dataset(model, dataset, device, T: float = 1.0):
     """Inference over all items in dataset. Returns list of (p_sev_map, y_np)."""
     results = []
     for i in range(len(dataset)):
         x, y = dataset[i]
-        p_sev = infer_single(model, x, device)
+        p_sev = infer_single(model, x, device, T=T)
         y_np  = y.numpy() if isinstance(y, torch.Tensor) else y
         results.append((p_sev, y_np))
     return results
@@ -144,12 +147,13 @@ def main():
             cfg  = build_cfg(lead)
             model = DroughtMamba(cfg).to(device)
             ck    = torch.load(path, map_location=device, weights_only=False)
-            model.load_state_dict(ck["model_state"])
+            model.load_state_dict(ck["model_state"], strict=False)
             model.eval()
-            print(f"\n  seed={seed}  val_HSS={ck.get('best_score', float('nan')):.4f}")
+            T = float(ck.get("temperature", 1.0))
+            print(f"\n  seed={seed}  val_HSS={ck.get('best_score', float('nan')):.4f}  T={T:.4f}")
 
-            # ── Full test-set inference ───────────────────────────────────────
-            test_res  = run_dataset(model, test_datasets[lead], device)
+            # ── Full test-set inference (calibrated) ──────────────────────────
+            test_res  = run_dataset(model, test_datasets[lead], device, T=T)
             # Only count land pixels that have a valid class (≥0)
             psev_all  = np.concatenate([r[0][(mask) & (r[1] >= 0)] for r in test_res])
             yall_flat = np.concatenate([r[1][(mask) & (r[1] >= 0)] for r in test_res])
