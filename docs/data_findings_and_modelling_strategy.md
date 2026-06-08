@@ -250,6 +250,17 @@ The value is:
 - Calibrated probability output that persistence cannot provide (CRPSS +0.18/+0.11)
 - Spatially coherent elevated-risk maps with 6–9.5× lift at thr=0.20
 
+**Checkpoint-selection caveat (2026-06-08):** the deployed v1.0 model selects checkpoints by
+argmax(`val_HSS`), which anti-correlates with test CRPSS at L2/L3 (corr −0.61/−0.66). SWA
+weight-averaging (5-seed, `scripts/eval_swa_vs_bar.py`) was tested as an alternative selector. It
+improves calibration at every lead (CRPSS L1 +0.009, L2 +0.061, L3 +0.045; L1 AUC +0.039; AUC
+variance collapses) **but degrades discrimination** (HSS −0.005/−0.025/−0.028, f1_sev and L2/L3 AUC
+down). This is a clean **calibration-vs-discrimination tradeoff** and reinforces the central claim:
+the discrimination ceiling is structural (no selector lifts HSS/AUC past the bar), so the model's
+genuine edge is its *calibrated probability output*, which SWA can push further if the paper leads on
+CRPSS/elevated-risk rather than HSS. SWA is not merged (v1.0 stays deployed); it is retained on
+branch `exp/swa-selection` as a paper ablation.
+
 ---
 
 *Scripts: `scripts/analyse_raw_data.py`, `scripts/analyse_data.py`*  
