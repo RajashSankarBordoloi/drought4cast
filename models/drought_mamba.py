@@ -53,6 +53,7 @@ import torch.nn.functional as F
 from typing import Dict
 
 from models.encoder import DepthwiseSeparableBlock
+from models.dw_temporal import DepthwiseTemporalStem
 from models.mamba_block import (TemporalMambaBlock, BiTemporalMambaBlock,
                                 SpatialMambaLayer,
                                 AxialSpatialMamba, _MAMBA_AVAILABLE)
@@ -156,6 +157,12 @@ class DroughtMamba(nn.Module):
             se_reduction=4,
             dw_kernel=cfg.feat_dw_kernel,  # EXP-04: 3 (default) vs 1 ablation
         )
+
+        # Per-feature temporal stem (dw_temporal lever): processes each raw
+        # feature's own velocity BEFORE feat_proj mixes channels. Default off.
+        self.dw_temporal = (DepthwiseTemporalStem(cfg.in_channels)
+                            if getattr(cfg, "dw_temporal", False) else None)
+
         self.persist_branch = cfg.persist_branch  # EXP-01 ablation flag
 
         # ── Step 2: per-pixel temporal Mamba at full resolution ───────────────
@@ -366,6 +373,10 @@ class DroughtMamba(nn.Module):
             f"Expected {self.cfg.in_channels} channels, got {C}"
         assert (H, W) == (self.cfg.spatial_h, self.cfg.spatial_w), \
             f"Expected ({self.cfg.spatial_h},{self.cfg.spatial_w}), got ({H},{W})"
+
+        # dw_temporal lever: per-feature temporal enrichment before channel mixing.
+        if self.dw_temporal is not None:
+            x = self.dw_temporal(x)                 # (B, C, T, H, W), shape preserved
 
         # Step 1: shared feature extraction per timestep (full resolution)
         encoded = []

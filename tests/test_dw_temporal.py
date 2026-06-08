@@ -4,6 +4,7 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import pytest
 import torch
 from models.dw_temporal import DepthwiseTemporalStem
 
@@ -45,3 +46,53 @@ def test_param_count_small():
     stem = DepthwiseTemporalStem(channels=31, kt=3)
     n = sum(p.numel() for p in stem.parameters())
     assert n == 155, f"expected 155 params, got {n}"
+
+
+from config import CRISPConfig
+from models.drought_mamba import DroughtMamba
+
+
+def _mamba_dual_cfg():
+    c = CRISPConfig()
+    c.dual_stream = True
+    c.patch_spatial = False
+    c.spatial_mamba = False
+    return c
+
+
+def test_stem_absent_when_flag_off():
+    c = _mamba_dual_cfg()
+    c.dw_temporal = False
+    m = DroughtMamba(c)
+    assert m.dw_temporal is None, "stem must be None when cfg.dw_temporal is False"
+
+
+def test_stem_present_when_flag_on():
+    c = _mamba_dual_cfg()
+    c.dw_temporal = True
+    m = DroughtMamba(c)
+    assert m.dw_temporal is not None, "stem must be constructed when cfg.dw_temporal is True"
+    assert m.dw_temporal.conv.groups == c.in_channels, "stem must be depthwise over in_channels"
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(),
+                    reason="mamba_ssm selective_scan is CUDA-only; full forward needs a GPU node")
+def test_forward_shape_and_grad_flow_with_stem():
+    c = _mamba_dual_cfg()
+    c.dw_temporal = True
+    m = DroughtMamba(c)
+    x = torch.randn(2, c.in_channels, c.seq_len, c.spatial_h, c.spatial_w)
+    x[:, 13:17] = torch.rand_like(x[:, 13:17])   # persist channels in [0,1]
+    out = m(x)
+    assert out["logits"].shape == (2, c.n_classes, c.spatial_h, c.spatial_w)
+    out["logits"].mean().backward()
+    assert m.dw_temporal.conv.weight.grad is not None, "gradient must reach the stem"
+
+
+def test_bar_param_count_unchanged_when_off():
+    """Flag off => exactly the bar param count (no new params)."""
+    c_off = _mamba_dual_cfg(); c_off.dw_temporal = False
+    c_on = _mamba_dual_cfg(); c_on.dw_temporal = True
+    n_off = sum(p.numel() for p in DroughtMamba(c_off).parameters())
+    n_on = sum(p.numel() for p in DroughtMamba(c_on).parameters())
+    assert n_on - n_off == 155, f"stem must add exactly 155 params, got {n_on - n_off}"

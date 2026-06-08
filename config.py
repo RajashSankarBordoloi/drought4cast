@@ -234,3 +234,9 @@ class CRISPConfig:
     #   training start; spatial learning accumulates during training.
     #   ~40K extra params (2 × AxialSpatialMamba at d_model=32).
     sts_mamba: bool = False
+
+    # -- Per-feature temporal stem (dw_temporal lever) -----------------------
+    # Depthwise Conv3d over time on the RAW input before feat_proj mixes
+    # channels, so each feature is processed at its own timescale. Adds 155
+    # params. Default off => bar is byte-identical.
+    dw_temporal: bool = False
