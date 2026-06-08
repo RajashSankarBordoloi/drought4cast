@@ -49,7 +49,7 @@ while job_running; do
     [[ ! -f "$LOG_FILE" ]] && continue
 
     # Detect multi-task mode (V4MultiTaskNet logs "MultiTask Training")
-    IS_MULTITASK=$(grep -c "MultiTask Training" "$LOG_FILE" 2>/dev/null || echo 0)
+    IS_MULTITASK=$(grep -c "MultiTask Training" "$LOG_FILE" 2>/dev/null | tr -d '[:space:]'); IS_MULTITASK=${IS_MULTITASK:-0}
 
     # Current seed
     SEED_ORD=$(grep -oP '\(\K[0-9]+(?=/[0-9]+\))' "$LOG_FILE" | tail -1)
@@ -71,7 +71,7 @@ while job_running; do
     CURR_EPOCH=$((10#$CURR_EPOCH))
 
     # Best counts
-    TOTAL_BEST=$(grep -c "Best saved" "$LOG_FILE" 2>/dev/null || echo 0)
+    TOTAL_BEST=$(grep -c "Best saved" "$LOG_FILE" 2>/dev/null | tr -d '[:space:]'); TOTAL_BEST=${TOTAL_BEST:-0}
     SEED_BEST_COUNT=$((TOTAL_BEST - SEED_BEST_OFFSET))
 
     # Best metric (handles both single-task hss= and multi-task mean_hss=)
@@ -94,7 +94,7 @@ while job_running; do
 
     # Completed seeds summary (multiseed runs)
     DONE_LINES=$(grep -E "Seed [0-9]+  T=" "$LOG_FILE" | sed 's/^  *//')
-    DONE_COUNT=$(echo "$DONE_LINES" | grep -c . 2>/dev/null || echo 0)
+    DONE_COUNT=$(echo "$DONE_LINES" | grep -c . 2>/dev/null | tr -d '[:space:]'); DONE_COUNT=${DONE_COUNT:-0}
     [[ -z "$DONE_LINES" ]] && DONE_COUNT=0
 
     # Per-lead metrics (latest L1/L2/L3 lines — multi-task only)
