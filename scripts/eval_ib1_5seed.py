@@ -44,6 +44,18 @@ LEADS = [1, 2, 3]
 SEEDS = [42, 43, 44, 45, 46]
 METRICS = ["hss", "crpss", "auc", "f1sev"]
 
+# Deployed v1.0 bar (5-seed, calibrated, TEST) — canonical reference from the results notes.
+# NOTE: the production bar checkpoints (mamba_dual_seed_*, made by train_multiseed)
+# save a cfg that does NOT faithfully rebuild their architecture, so they cannot be
+# re-scored via rebuild-from-cfg. The established convention (used by the ib13 and
+# SWA 5-seed evals) is to compare new 5-seed runs against these published BAR5 numbers,
+# computed with the same metric machinery (compute_all_metrics + per-seed val-NLL T).
+BAR5 = {
+    1: {"hss": (0.4488, 0.003), "crpss": (0.3697, 0.013), "auc": (0.892, 0.026), "f1sev": (0.4875, 0.006)},
+    2: {"hss": (0.2721, 0.006), "crpss": (0.181, 0.044),  "auc": (0.851, 0.017), "f1sev": (0.3010, 0.008)},
+    3: {"hss": (0.1780, 0.008), "crpss": (0.109, 0.037),  "auc": (0.805, 0.079), "f1sev": (0.1999, 0.009)},
+}
+
 
 def ib1_dir(seed: int, lead: int) -> str:
     """IB-1-only checkpoint dir. Seed 42 reuses the existing single-seed run
@@ -51,12 +63,6 @@ def ib1_dir(seed: int, lead: int) -> str:
     if seed == 42:
         return f"abl_ib1_smooth_lead{lead}"
     return f"ib1smooth_seed{seed}_lead{lead}"
-
-
-def bar_dir(seed: int, lead: int) -> str:
-    """Deployed v1.0 bar. Lead 1 omits the lead token (train_multiseed convention)."""
-    lead_tok = "" if lead == 1 else f"_lead{lead}"
-    return f"mamba_dual{lead_tok}_seed_{seed}"
 
 
 def collect(model, loader, device):
@@ -162,42 +168,36 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Device: {device}\n", flush=True)
 
-    out = {"per_seed": {"bar": {}, "ib1": {}}, "agg": {"bar": {}, "ib1": {}},
-           "delta": {}, "missing": []}
+    out = {"per_seed": {"ib1": {}}, "agg": {"ib1": {}},
+           "bar5_ref": {L: BAR5[L] for L in LEADS}, "delta": {}, "missing": []}
 
     for L in LEADS:
-        bar_seeds, ib1_seeds = [], []
+        ib1_seeds = []
         for S in SEEDS:
-            bd, id_ = bar_dir(S, L), ib1_dir(S, L)
-            b = eval_ckpt(bd, device)
+            id_ = ib1_dir(S, L)
             i = eval_ckpt(id_, device)
-            if b is None:
-                out["missing"].append(bd)
             if i is None:
                 out["missing"].append(id_)
-            bar_seeds.append(b); ib1_seeds.append(i)
-            print(f"L{L} seed{S}  bar({bd})={b}\n           ib1({id_})={i}", flush=True)
-        out["per_seed"]["bar"][L] = bar_seeds
+            ib1_seeds.append(i)
+            print(f"L{L} seed{S}  ib1({id_})={i}", flush=True)
         out["per_seed"]["ib1"][L] = ib1_seeds
-        out["agg"]["bar"][L] = agg(bar_seeds)
         out["agg"]["ib1"][L] = agg(ib1_seeds)
-        out["delta"][L] = {m: round(out["agg"]["ib1"][L][m]["mean"]
-                                    - out["agg"]["bar"][L][m]["mean"], 4)
+        out["delta"][L] = {m: round(out["agg"]["ib1"][L][m]["mean"] - BAR5[L][m][0], 4)
                            for m in METRICS}
 
     # ── summary table ────────────────────────────────────────────────────────
     print("\n" + "=" * 92)
-    print("IB-1 (650km smoothed SMP, 5-seed) vs deployed v1.0 bar — TEST set")
+    print("IB-1 (650km smoothed SMP, 5-seed) vs deployed v1.0 bar (BAR5 ref) — TEST set")
     print("=" * 92)
     for L in LEADS:
         print(f"\nLead {L}:")
         for m in METRICS:
-            b = out["agg"]["bar"][L][m]; i = out["agg"]["ib1"][L][m]
+            bm, bs = BAR5[L][m]; i = out["agg"]["ib1"][L][m]
             d = out["delta"][L][m]
             flag = ""
-            if m in ("crpss", "auc", "hss", "f1sev") and d < -0.005:
+            if d < -0.005:
                 flag = "  <-- REGRESSION"
-            print(f"  {m:<7} bar {b['mean']:+.4f}±{b['std']:.4f} (n={b['n']})   "
+            print(f"  {m:<7} bar {bm:+.4f}±{bs:.3f}           "
                   f"ib1 {i['mean']:+.4f}±{i['std']:.4f} (n={i['n']})   "
                   f"Δ {d:+.4f}{flag}")
 
