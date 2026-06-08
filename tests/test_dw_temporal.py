@@ -96,3 +96,15 @@ def test_bar_param_count_unchanged_when_off():
     n_off = sum(p.numel() for p in DroughtMamba(c_off).parameters())
     n_on = sum(p.numel() for p in DroughtMamba(c_on).parameters())
     assert n_on - n_off == 155, f"stem must add exactly 155 params, got {n_on - n_off}"
+
+
+def test_train_multiseed_exposes_dw_temporal_flag():
+    """The --dw_temporal flag must be parseable by the training entrypoint."""
+    import importlib
+    tm = importlib.import_module("train_multiseed")
+    # build_parser is the module-level parser factory (see Step 3a)
+    parser = tm.build_parser()
+    args = parser.parse_args(["--lead", "1", "--dw_temporal"])
+    assert args.dw_temporal is True
+    args2 = parser.parse_args(["--lead", "1"])
+    assert args2.dw_temporal is False
