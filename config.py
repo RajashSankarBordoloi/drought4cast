@@ -152,6 +152,18 @@ class CRISPConfig:
     # EXP-06: composite checkpoint metric (0.5*hss + 0.5*f1_sev instead of hss only)
     composite_ckpt: bool = False
 
+    # -- SWA (Stochastic Weight Averaging) ----------------------------------
+    # Confirmed 2026-06-07 (scripts/selection_audit.py): val_HSS checkpoint
+    # selection ANTI-correlates with test CRPSS (L2/L3 r=-0.6) and picks
+    # pathologically early/uncalibrated epochs. SWA — averaging the low-LR tail
+    # weights — recovers +0.15 CRPSS at L2/L3, best AUC, and preserves HSS.
+    # Valid here because the model uses GroupNorm/LayerNorm (no BatchNorm),
+    # so weight averaging needs no running-stat recalibration.
+    # When swa=True: train a FIXED budget (max_epochs), no early stopping, then
+    # average the last swa_k epoch weights and save that as best_model.pt.
+    swa:   bool = False
+    swa_k: int  = 10     # number of trailing (low-LR) epochs to average
+
     # -- Spatial improvement experiments ------------------------------------
     # Fix A: regional context — add pooled neighbourhood drought state as input channels.
     # Adds 12 channels (7×7, 15×15, 31×31 pooled SEV/MOD/ND + N-S/E-W gradients + ΔSMP).

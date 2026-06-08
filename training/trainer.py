@@ -66,9 +66,60 @@ class Trainer:
         self.best_score      = -1.0
         self.patience_counter = 0
 
+        # SWA: average the trailing low-LR epochs instead of argmax-val_HSS selection.
+        self.swa       = getattr(cfg, "swa", False)
+        self.swa_k     = getattr(cfg, "swa_k", 10)
+        self._swa_state = None   # running-average state_dict (float tensors, CPU)
+        self._swa_n     = 0
+
         os.makedirs(cfg.checkpoint_dir, exist_ok=True)
         os.makedirs(cfg.log_dir,        exist_ok=True)
         self.log_path = os.path.join(cfg.log_dir, "train_log.jsonl")
+
+    # -- SWA helpers --------------------------------------------------------
+
+    def _swa_update(self) -> None:
+        """Fold the current model weights into the running SWA average (CPU)."""
+        sd = self.model.state_dict()
+        if self._swa_state is None:
+            self._swa_state = {
+                k: (v.detach().cpu().float().clone() if v.is_floating_point()
+                    else v.detach().cpu().clone())
+                for k, v in sd.items()
+            }
+            self._swa_n = 1
+            return
+        n = self._swa_n
+        for k, v in sd.items():
+            if v.is_floating_point():
+                self._swa_state[k].mul_(n).add_(v.detach().cpu().float()).div_(n + 1)
+            else:
+                self._swa_state[k] = v.detach().cpu().clone()   # buffers: keep latest
+        self._swa_n += 1
+
+    def _finalize_swa(self) -> None:
+        """Load the averaged weights, evaluate on val, and save as best_model.pt."""
+        if self._swa_state is None:
+            print("  [SWA] WARNING: no epochs accumulated — keeping last weights.")
+            return
+        ref = self.model.state_dict()
+        avg = {k: self._swa_state[k].to(ref[k].dtype) for k in ref}
+        self.model.load_state_dict(avg)
+        with torch.no_grad():
+            val_m = self._run_epoch(self.val_loader, train=False)
+        self.best_score = self._checkpoint_score(val_m)
+        torch.save({
+            "epoch":           self.cfg.max_epochs,
+            "model_state":     self.model.state_dict(),
+            "optimizer_state": self.optimizer.state_dict(),
+            "scheduler_state": self.scheduler.state_dict(),
+            "best_score":      self.best_score,
+            "val_metrics":     val_m,
+            "cfg":             self.cfg,
+            "swa_n_epochs":    self._swa_n,
+        }, os.path.join(self.cfg.checkpoint_dir, "best_model.pt"))
+        print(f"  [SWA] averaged {self._swa_n} epochs → saved  "
+              f"hss={val_m['hss']:.4f}  crpss={val_m['crpss']:.4f}  f1_sev={val_m['f1_sev']:.4f}")
 
     def _checkpoint_score(self, metrics: Dict[str, float]) -> float:
         """Primary checkpoint metric.
@@ -186,6 +237,13 @@ class Trainer:
                      "train": train_m, "val": val_m},
                     default=str) + "\n")
 
+            # SWA: accumulate the trailing low-LR epochs; no argmax selection,
+            # no early stopping — train the full fixed budget then average.
+            if self.swa:
+                if epoch >= self.cfg.max_epochs - self.swa_k + 1:
+                    self._swa_update()
+                continue
+
             if val_score > self.best_score:
                 self.best_score       = val_score
                 self.patience_counter = 0
@@ -208,7 +266,12 @@ class Trainer:
                           f"(no improvement for {self.cfg.patience} epochs)")
                     break
 
-        print(f"\nTraining complete. Best val_HSS: {self.best_score:.4f}")
+        if self.swa:
+            self._finalize_swa()
+            print(f"\nTraining complete (SWA over last {self.swa_k} epochs). "
+                  f"SWA val_score: {self.best_score:.4f}")
+        else:
+            print(f"\nTraining complete. Best val_HSS: {self.best_score:.4f}")
         return history
 
     def evaluate(self, loader: DataLoader) -> Dict[str, float]:

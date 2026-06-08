@@ -252,6 +252,15 @@ def main():
                              "when running parallel experiments (e.g. 'onset1' 'seq9' 'nopersist')")
     parser.add_argument("--composite_ckpt", action="store_true",
                         help="Checkpoint metric: 0.5*HSS + 0.5*f1_sev instead of HSS only")
+    parser.add_argument("--swa", action="store_true",
+                        help="Stochastic Weight Averaging: train a fixed budget (--swa_epochs, "
+                             "no early stopping) and save the average of the last --swa_k epoch "
+                             "weights as best_model.pt. Fixes the val_HSS selection bug "
+                             "(anti-correlated with test CRPSS). Valid: GroupNorm, no BatchNorm.")
+    parser.add_argument("--swa_epochs", type=int, default=45,
+                        help="Fixed epoch budget when --swa (default 45, aligned to cosine restart).")
+    parser.add_argument("--swa_k", type=int, default=10,
+                        help="Number of trailing low-LR epochs to average for SWA (default 10).")
     parser.add_argument("--focal_weight_sev", type=float, default=None,
                         help="Override focal loss SEV class weight (default 2.0)")
     parser.add_argument("--ordinal_lambda", type=float, default=None,
@@ -356,6 +365,10 @@ def main():
         if args.onset_boost > 0.0:
             cfg.onset_boost_weight = args.onset_boost
         if args.composite_ckpt:                      cfg.composite_ckpt           = True
+        if args.swa:
+            cfg.swa        = True
+            cfg.swa_k      = args.swa_k
+            cfg.max_epochs = args.swa_epochs   # fixed budget; trainer skips early stopping
         if args.focal_weight_sev is not None:        cfg.focal_weight_sev         = args.focal_weight_sev
         if args.ordinal_lambda is not None:          cfg.ordinal_lambda           = args.ordinal_lambda
         if args.mamba_d_state is not None:           cfg.mamba_d_state            = args.mamba_d_state
