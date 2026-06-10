@@ -1,0 +1,126 @@
+# drought4cast — Improvement Backlog
+
+> Living document of every untested improvement idea surviving the 2026-06-10 final review.
+> Each entry: rationale → exact implementation hooks → cost → honest prior → pre-registered
+> verdict criterion. Read this BEFORE designing any new experiment; update Status after each test.
+> Full evidence trail: `docs/experiment_log.md` §Final review + §Post-processing.
+
+## Ground rules for testing anything below
+
+1. **The bar is ENS-cal, not BAR5.** As of 2026-06-10 the deployed forecast is the calibrated
+   5-seed prob-mean ensemble. Any new training run must be 5-seeded, calibrated per seed
+   (T on val NLL), prob-averaged, and compared against:
+   | | L1 | L2 | L3 |
+   |---|---|---|---|
+   | CRPSS | 0.382 | 0.203 | 0.139 |
+   | HSS | 0.455 | 0.279 | 0.181 |
+   | AUC (full-test P(SEV)) | 0.934 | 0.841 | 0.798 |
+   | f1_sev | 0.491 | 0.293 | 0.188 |
+2. **Noise floor:** independently-trained comparisons need |Δ| > ~0.04 (L2 CRPSS seed-std ±0.044);
+   paired/post-hoc transforms of the same models are exempt (deterministic deltas).
+3. **The Pareto trap:** SWA, vector-T, spatial smoothing, and the transition-prior blend all
+   bought CRPSS only by paying HSS/AUC. A "win" must improve CRPSS **without regressing any
+   other primary metric at any lead** (strict merge criterion). If a result trades, it joins the
+   frontier ablation, not the model.
+4. Calibrate-then-average (raw-prob ensembling collapses CRPSS at L2/L3). Production checkpoints
+   predate `cascade_head` → `strict=False` + assert only cascade_head keys missing.
+5. One experiment per branch (`exp/<name>`), `--exp_tag` always, single-seed pilot before 5-seed.
+
+---
+
+## Tier 1 — current framing, retraining required
+
+### 1.1 val-CRPSS checkpoint selection  [prior: tradeoff likely; most principled remaining fix]
+- **What/why:** training early-stops and checkpoints on argmax(val_HSS), which ANTI-correlates
+  with test CRPSS at L2/L3 (corr −0.61/−0.66). The loss trains toward CRPS; selection picks
+  against it. Only SWA was tried (→ tradeoff, see experiment_log §SWA).
+- **How:** add `--ckpt_metric crpss` to `Trainer._checkpoint_score` (training/trainer.py:73);
+  ideally select on CALIBRATED val CRPSS (fit T on the epoch's val logits before scoring — adds
+  ~5 s/epoch). 15 jobs (3 leads × 5 seeds) + `eval_ensemble_5seed.py`-style comparison.
+- **Cost:** ~1 cluster-day. **Verdict:** strict criterion vs ENS-cal (rule 3).
+
+### 1.2 ordinal_lambda sweep  [prior: ±0.01–0.02 shift; cheapest untouched knob]
+- **What/why:** loss = focal + λ·RPS with λ=1.5 never swept (A4 tested only 0 vs 1.5, and the
+  A4 effect is the largest in the project: removing the term collapses CRPSS by 0.17–0.45).
+- **How:** `--ordinal_lambda {0.75,3.0}` (config.py:104) — 6 single-seed pilots (2 values ×
+  3 leads) vs the seed-42 members of the bar; 5-seed only if a pilot clears +0.04 CRPSS
+  somewhere without regression.
+- **Cost:** 6 jobs pilot. **Verdict:** pilot gate then strict criterion.
+
+### 1.3 train+val retraining  [prior: real data gain, protocol redesign required]
+- **What/why:** +72 months (+20%), temporally adjacent to test; the project's own ceiling story
+  is data scarcity. BUT: T-calibration and selection currently need val.
+- **How:** refit on train+val with hyperparams frozen; fixed epoch budget = each seed's original
+  early-stop epoch (no selection needed); fit T on the last 12 months of train+val (or carry the
+  original per-seed T — test both). Document as a protocol variant, not the primary model.
+- **Cost:** 15 jobs + eval script. **Verdict:** strict criterion; flag the weaker calibration
+  protocol explicitly in any writeup use.
+
+### 1.4 per-lead loss configs  [prior: within floor — lowest priority in tier]
+- Same γ/weights at all leads despite different S/N. `--focal_*` flags exist. Only worth it
+  bundled with 1.2's pilot grid.
+
+## Tier 2 — preprocessing/dataset changes (v2; target or features redefined)
+
+### 2.1 trend/non-stationarity handling  [prior: small gain; the citable fix]
+- **What/why:** z-stats are 1981–2010; 2016–22 test is warming-shifted (VPD z=33 → clipped ±6).
+  IceNet's answer: linear-trend forecast as input channel.
+- **How (two variants):** (a) per-pixel-month linear detrend in preprocess.py Step 5/6 before
+  z-scoring; (b) extra channel = per-pixel linear-trend extrapolation of SMP to target month.
+  (b) is cheaper (no NPZ rebuild — precompute like `precompute_smp_smooth.py`, add via a
+  `--*_file` channel hook in dataset.py).
+- **Cost:** (b) 1 precompute + 6 pilot jobs. **Verdict:** pilot gate then strict criterion.
+
+### 2.2 SMP label denoising (±1-month percentile pooling)  [prior: unknown; redefines target]
+- **What/why:** percentiles ranked against ~29 train samples/month → resolution 0.034; SEV
+  (<0.10) = bottom ~3 samples — label noise on the class that matters. Pooling months m−1..m+1
+  triples the reference sample.
+- **How:** preprocess.py Step 4: `train_m_idx` from `months_all ∈ {m-1,m,m+1}` (mod 12). Rebuild
+  NPZ under a NEW name; retrain bar + ENS-cal on the new labels. NOTE: changes the target —
+  results not comparable to v1 numbers; this is a v2/revision decision.
+- **Cost:** NPZ rebuild + full 15-job retrain. **Verdict:** internal consistency + reviewer
+  defensibility, not delta-vs-bar.
+
+### 2.3 multi-timescale accumulation channels (SPI/SPEI-style 3/6/12-mo)  [prior: low-moderate]
+- **What/why:** only untried route to >6-month memory (seq_len 9/12 within noise; raw lags are a
+  weak encoding at N_eff≈68). IOD/ENSO precursor info lives at 6–12 months.
+- **How:** precompute standardized 3/6/12-month accumulations of rainfall and P−PET (z-scored on
+  train) → 3–6 channels via the `--*_file` dataset hook. 6 pilot jobs.
+- **Cost:** 1 precompute + 6 pilots. **Verdict:** pilot gate then strict criterion.
+
+## Tier 3 — problem-redefining (future work / next project)
+
+### 3.1 hybrid DL + dynamical-forecast inputs  [prior: HIGHEST upside of anything in this file]
+- **What/why:** Lesinger & Tian (Nat Comms 2025): beyond the persistence window, skill comes from
+  dynamic-model forecast fields as input channels. Directly targets the L2/L3 onset failure
+  (precursors outside the input window). The only idea here that adds INFORMATION about the
+  future monsoon rather than reorganizing existing information.
+- **How:** ECMWF SEAS5 / C3S seasonal hindcasts (monthly precip + T2m, init-month matched to
+  forecast init, lead-matched to target month; hindcasts cover 1981→present; CDS API). Regrid to
+  0.25° India, z-score on train, append as 2–4 channels. Changes the paper claim from
+  "observations-only" to "hybrid" — frame as the v2 paper.
+- **Cost:** data engineering days + full retrain. **Verdict:** strict criterion; expect the gain
+  specifically at L2/L3 onset diagnostics (`eval_onset.py` pairs).
+
+### 3.2 weekly/sub-monthly targets  [prior: unknown; 4× N_eff; full rebuild]
+- Monthly aggregation destroys the flash-drought band and caps N_eff≈68. GLEAM is daily —
+  weekly SMP percentiles are computable. Complete dataset + model redefinition; pairs naturally
+  with 3.1. Next-project scope.
+
+### 3.3 NW India target substitution (IB-5)  [prior: fixes a known target-definition failure]
+- NW zone AUC 0.40 at L1 because SMP percentiles break in arid climates. Replace with absolute-SM
+  threshold or soil-moisture-deficit index for that zone, or mask NW from training loss
+  (`ignore_index` regional mask). Needed for the limitations section regardless.
+
+### 3.4 ~~simulation pretraining~~  [CLOSED as low-value — cite, don't build]
+- IceNet: +0.26% from 2,220 CMIP6 years; CGF needed ~52k years; CMIP6 monsoon biases over India
+  are notorious. Revisit only if 3.1/3.2 exhaust.
+
+## Closed by evidence — do NOT retry (see experiment_log for the receipts)
+
+- Tversky/FSS spatial loss term (smoothing oracle showed pure tradeoff, 2026-06-10)
+- Multi-lead consistency losses (V5 below bar at every lead)
+- Soft-SMP / continuous targets (delta probe ≈ bar)
+- Temporal Fourier/DFT stem (linear sub-case of dw_temporal, which failed; T=6 → 4 frequencies)
+- Spatial smoothing or transition-prior blending as deployment post-processing (Pareto frontier)
+- Everything in the results notes "Previously Tried and FAILED"
