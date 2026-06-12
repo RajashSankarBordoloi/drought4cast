@@ -96,7 +96,10 @@ class Trainer:
         """NLL grid-search temperature on (B,3,H,W) logits, ignore=-1 masked.
         Same procedure as the post-hoc per-seed calibration in eval scripts."""
         B, C, H, W = logits.shape
-        lf = logits.permute(0, 2, 3, 1).reshape(-1, C)
+        # float32: AMP val logits arrive fp16, and fp16 CE over ~1M pixels
+        # overflows the loss sum to NaN — every grid NLL fails `< best` and
+        # the fit silently returns T=1.0 (jobs 50425-27).
+        lf = logits.permute(0, 2, 3, 1).reshape(-1, C).float()
         tf = targets.reshape(-1)
         valid = tf != -1
         lf, tf = lf[valid], tf[valid]
