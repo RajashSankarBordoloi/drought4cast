@@ -60,7 +60,7 @@
   at single seed). **λ=1.5 confirmed near-optimal; do not retry. 1.4 (per-lead loss configs)
   loses its vehicle and its prior drops further.**
 
-### 1.3 train+val retraining  [prior: real data gain, protocol redesign required]
+### 1.3 train+val retraining  [PILOTS IN FLIGHT 2026-06-13 — jobs 50552/53/54, branch `exp/trainval-retrain`]
 - **What/why:** +72 months (+20%), temporally adjacent to test; the project's own ceiling story
   is data scarcity. BUT: T-calibration and selection currently need val.
 - **How:** refit on train+val with hyperparams frozen; fixed epoch budget = each seed's original
@@ -68,6 +68,13 @@
   original per-seed T — test both). Document as a protocol variant, not the primary model.
 - **Cost:** 15 jobs + eval script. **Verdict:** strict criterion; flag the weaker calibration
   protocol explicitly in any writeup use.
+- **In flight (2026-06-13, branch `exp/trainval-retrain`, commit 796136f):** seed-42 pilots
+  jobs 50552 (L1, budget 6 ep) / 50553 (L2, 2 ep) / 50554 (L3, 9 ep) — budgets = abl_bar's
+  original best epochs read from the checkpoints; `--train_plus_val --fixed_epochs N
+  --exp_tag trainval_lead{L}`. When done run `python scripts/eval_trainval_pilots.py`
+  (both T arms: last12 + carryT, gate vs abl_bar seed-42 as in 1.1/1.2). 5-seed stage, if
+  gate passes, uses production budgets: L1 {42:15,43:14,44:18,45:13,46:30},
+  L2 {42:15,43:4,44:5,45:23,46:3}, L3 {42:2,43:12,44:23,45:3,46:5}.
 
 ### 1.4 per-lead loss configs  [prior: within floor — lowest priority in tier]
 - Same γ/weights at all leads despite different S/N. `--focal_*` flags exist. Only worth it
