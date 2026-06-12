@@ -60,21 +60,25 @@
   at single seed). **λ=1.5 confirmed near-optimal; do not retry. 1.4 (per-lead loss configs)
   loses its vehicle and its prior drops further.**
 
-### 1.3 train+val retraining  [PILOTS IN FLIGHT 2026-06-13 — jobs 50552/53/54, branch `exp/trainval-retrain`]
+### 1.3 train+val retraining  [CLOSED 2026-06-13: both T arms FAIL gate — same Pareto trade; more data moves ALONG the frontier, not past it]
 - **What/why:** +72 months (+20%), temporally adjacent to test; the project's own ceiling story
   is data scarcity. BUT: T-calibration and selection currently need val.
 - **How:** refit on train+val with hyperparams frozen; fixed epoch budget = each seed's original
   early-stop epoch (no selection needed); fit T on the last 12 months of train+val (or carry the
   original per-seed T — test both). Document as a protocol variant, not the primary model.
-- **Cost:** 15 jobs + eval script. **Verdict:** strict criterion; flag the weaker calibration
-  protocol explicitly in any writeup use.
-- **In flight (2026-06-13, branch `exp/trainval-retrain`, commit 796136f):** seed-42 pilots
-  jobs 50552 (L1, budget 6 ep) / 50553 (L2, 2 ep) / 50554 (L3, 9 ep) — budgets = abl_bar's
-  original best epochs read from the checkpoints; `--train_plus_val --fixed_epochs N
-  --exp_tag trainval_lead{L}`. When done run `python scripts/eval_trainval_pilots.py`
-  (both T arms: last12 + carryT, gate vs abl_bar seed-42 as in 1.1/1.2). 5-seed stage, if
-  gate passes, uses production budgets: L1 {42:15,43:14,44:18,45:13,46:30},
-  L2 {42:15,43:4,44:5,45:23,46:3}, L3 {42:2,43:12,44:23,45:3,46:5}.
+- **Result (branch `exp/trainval-retrain`, seed-42 pilots jobs 50552/53/54 — budgets = abl_bar
+  best epochs L1=6/L2=2/L3=9 — eval job 50559, `scripts/eval_trainval_pilots.py`):** ΔCRPSS vs
+  abl_bar is positive at EVERY lead in both arms (carryT **+0.049/+0.065/+0.050**, last12
+  +0.050/+0.051/+0.040) — the only lever so far with lead-CONSISTENT CRPSS gains — but HSS down
+  at every lead (−0.014/−0.025/−0.066) and L3 AUC −0.009 → strict gate FAILS both arms; not
+  5-seeded. Confound to note: the trainval model has no val-HSS selection (fixed budget), so
+  part of the HSS drop is the selection change, not the data — but that protocol is inseparable
+  from train+val refitting, so the verdict stands. carryT ≥ last12 nearly everywhere → if ever
+  used as a writeup protocol variant, carry the original per-seed T. Closure interpretation:
+  +20% adjacent data lands on the SAME CRPSS-vs-HSS Pareto frontier as SWA/vector-T/CRPSS-
+  selection (more data ≠ a frontier shift) — strengthens the data-ceiling story for the paper.
+  Feature commit `796136f` (`--train_plus_val`/`--fixed_epochs`) cherry-picked to master;
+  pilot scorer stays on the branch as the experiment record.
 
 ### 1.4 per-lead loss configs  [prior: within floor — lowest priority in tier]
 - Same γ/weights at all leads despite different S/N. `--focal_*` flags exist. Only worth it
