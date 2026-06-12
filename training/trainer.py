@@ -63,7 +63,7 @@ class Trainer:
         self.train_loader = train_loader
         self.val_loader   = val_loader
 
-        self.best_score      = -1.0
+        self.best_score      = float("-inf")
         self.patience_counter = 0
 
         os.makedirs(cfg.checkpoint_dir, exist_ok=True)
@@ -74,19 +74,43 @@ class Trainer:
         """Primary checkpoint metric.
         Default: HSS only.
         EXP-06 (--composite_ckpt): 0.5*hss + 0.5*f1_sev — better proxy for AUC@0.20.
-        NaN → -1 so first valid epoch always saves.
+        Backlog 1.1 (cfg.ckpt_metric): "crpss" or "cal_crpss" instead of HSS.
+        NaN → -inf so the first valid epoch always saves.
         """
+        metric = getattr(self.cfg, "ckpt_metric", "hss")
+        if metric in ("crpss", "cal_crpss"):
+            s = metrics.get(metric, float("nan"))
+            return s if s == s else float("-inf")
         hss = metrics.get("hss", float("nan"))
         if self.cfg.composite_ckpt:
             f1s = metrics.get("f1_sev", float("nan"))
             if hss != hss or f1s != f1s:
-                return -1.0
+                return float("-inf")
             return 0.5 * hss + 0.5 * f1s
-        return hss if hss == hss else -1.0
+        return hss if hss == hss else float("-inf")
+
+    @staticmethod
+    def _fit_temperature(logits: torch.Tensor, targets: torch.Tensor,
+                         T_min: float = 0.05, T_max: float = 5.0,
+                         n: int = 200) -> float:
+        """NLL grid-search temperature on (B,3,H,W) logits, ignore=-1 masked.
+        Same procedure as the post-hoc per-seed calibration in eval scripts."""
+        B, C, H, W = logits.shape
+        lf = logits.permute(0, 2, 3, 1).reshape(-1, C)
+        tf = targets.reshape(-1)
+        valid = tf != -1
+        lf, tf = lf[valid], tf[valid]
+        best_T, best = 1.0, float("inf")
+        for T in torch.linspace(T_min, T_max, n).tolist():
+            nll = nn.functional.cross_entropy(lf / T, tf).item()
+            if nll < best:
+                best, best_T = nll, T
+        return best_T
 
     # -- One epoch ----------------------------------------------------------
 
-    def _run_epoch(self, loader: DataLoader, train: bool = True) -> Dict[str, float]:
+    def _run_epoch(self, loader: DataLoader, train: bool = True,
+                   return_logits: bool = False):
         self.model.train(train)
         sum_loss   = {"total": 0.0, "focal": 0.0, "ordinal": 0.0, "onset": 0.0, "tversky": 0.0}
         n_batches  = 0
@@ -139,6 +163,8 @@ class Trainer:
         logits_cat  = torch.cat(all_logits,  dim=0)   # (N, 3, H, W)
         targets_cat = torch.cat(all_targets, dim=0)   # (N, H, W) int64
         avg.update(compute_all_metrics(logits_cat, targets_cat))
+        if return_logits:
+            return avg, logits_cat, targets_cat
         return avg
 
     # -- Full training ------------------------------------------------------
@@ -152,7 +178,8 @@ class Trainer:
               f"+ {self.cfg.ordinal_lambda}×Ordinal")
         print(f"LR schedule: linear warmup ({self.cfg.warmup_epochs} ep) → "
               f"CosineWarmRestarts(T0={self.cfg.cosine_T0})")
-        print(f"Checkpoint metric: val_HSS | patience={self.cfg.patience}")
+        print(f"Checkpoint metric: val_{getattr(self.cfg, 'ckpt_metric', 'hss')} "
+              f"| patience={self.cfg.patience}")
         print(f"{'='*70}\n")
 
         history = {"train": [], "val": []}
@@ -163,7 +190,13 @@ class Trainer:
             self.scheduler.step()
 
             with torch.no_grad():
-                val_m = self._run_epoch(self.val_loader, train=False)
+                val_m, vlogits, vtargets = self._run_epoch(
+                    self.val_loader, train=False, return_logits=True)
+            if getattr(self.cfg, "ckpt_metric", "hss") == "cal_crpss":
+                T = self._fit_temperature(vlogits, vtargets)
+                val_m["cal_crpss"] = compute_all_metrics(
+                    vlogits / T, vtargets)["crpss"]
+                val_m["val_T"] = T
 
             elapsed   = time.time() - t0
             lr_now    = self.optimizer.param_groups[0]["lr"]
@@ -175,7 +208,9 @@ class Trainer:
                   f"val_hss={val_m['hss']:.4f}  "
                   f"val_crpss={val_m['crpss']:.4f}  "
                   f"val_f1_sev={val_m['f1_sev']:.4f}  "
-                  f"val_recall_sev={val_m['recall_sev']:.4f}")
+                  f"val_recall_sev={val_m['recall_sev']:.4f}"
+                  + (f"  val_cal_crpss={val_m['cal_crpss']:.4f} (T={val_m['val_T']:.2f})"
+                     if "cal_crpss" in val_m else ""))
 
             history["train"].append(train_m)
             history["val"].append(val_m)
@@ -208,7 +243,8 @@ class Trainer:
                           f"(no improvement for {self.cfg.patience} epochs)")
                     break
 
-        print(f"\nTraining complete. Best val_HSS: {self.best_score:.4f}")
+        print(f"\nTraining complete. Best val_{getattr(self.cfg, 'ckpt_metric', 'hss')}: "
+              f"{self.best_score:.4f}")
         return history
 
     def evaluate(self, loader: DataLoader) -> Dict[str, float]:
@@ -220,4 +256,4 @@ class Trainer:
         ckpt = torch.load(path, map_location=self.device, weights_only=False)
         self.model.load_state_dict(ckpt["model_state"])
         print(f"Loaded best model from epoch {ckpt['epoch']} "
-              f"(val_HSS={ckpt['best_score']:.4f})")
+              f"(best_score={ckpt['best_score']:.4f})")

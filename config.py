@@ -151,6 +151,10 @@ class CRISPConfig:
     log_dir: str = "logs"
     # EXP-06: composite checkpoint metric (0.5*hss + 0.5*f1_sev instead of hss only)
     composite_ckpt: bool = False
+    # Backlog 1.1: checkpoint/early-stop selection metric.
+    #   "hss" (default) | "crpss" (raw val CRPSS) | "cal_crpss" (fit T on the
+    #   epoch's val logits via NLL grid search, then score calibrated val CRPSS)
+    ckpt_metric: str = "hss"
 
     # -- Spatial improvement experiments ------------------------------------
     # Fix A: regional context — add pooled neighbourhood drought state as input channels.
