@@ -39,13 +39,16 @@
   ~5 s/epoch). 15 jobs (3 leads × 5 seeds) + `eval_ensemble_5seed.py`-style comparison.
 - **Cost:** ~1 cluster-day. **Verdict:** strict criterion vs ENS-cal (rule 3).
 
-### 1.2 ordinal_lambda sweep  [prior: ±0.01–0.02 shift; cheapest untouched knob]
+### 1.2 ordinal_lambda sweep  [CLOSED 2026-06-12: both pilots FAIL gate — λ=1.5 stands]
 - **What/why:** loss = focal + λ·RPS with λ=1.5 never swept (A4 tested only 0 vs 1.5, and the
   A4 effect is the largest in the project: removing the term collapses CRPSS by 0.17–0.45).
-- **How:** `--ordinal_lambda {0.75,3.0}` (config.py:104) — 6 single-seed pilots (2 values ×
-  3 leads) vs the seed-42 members of the bar; 5-seed only if a pilot clears +0.04 CRPSS
-  somewhere without regression.
-- **Cost:** 6 jobs pilot. **Verdict:** pilot gate then strict criterion.
+- **Result (branch `exp/ordinal-lambda-sweep`, jobs 50413–50418, seed-42 pilots vs abl_bar,
+  eval `scripts/eval_ordlam_pilots.py`):** λ=0.75 → ΔCRPSS L1 +0.011 / L2 −0.023 / L3 −0.049
+  (small HSS gains, wrong metric). λ=3.0 → ΔCRPSS L1 +0.037 / L2 +0.055 BUT L3 collapses
+  (CRPSS −0.048, AUC −0.059, HSS −0.031). Same lead-inconsistent pattern as ASPP/dw_temporal;
+  λ–CRPSS direction even flips sign by lead, so no per-lead λ either (would be fitting noise
+  at single seed). **λ=1.5 confirmed near-optimal; do not retry. 1.4 (per-lead loss configs)
+  loses its vehicle and its prior drops further.**
 
 ### 1.3 train+val retraining  [prior: real data gain, protocol redesign required]
 - **What/why:** +72 months (+20%), temporally adjacent to test; the project's own ceiling story
