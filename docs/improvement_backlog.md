@@ -30,7 +30,7 @@
 
 ## Tier 1 — current framing, retraining required
 
-### 1.1 val-CRPSS checkpoint selection  [prior: tradeoff likely; most principled remaining fix]
+### 1.1 val-CRPSS checkpoint selection  [CLOSED 2026-06-12: both arms FAIL gate — Pareto trade, joins frontier]
 - **What/why:** training early-stops and checkpoints on argmax(val_HSS), which ANTI-correlates
   with test CRPSS at L2/L3 (corr −0.61/−0.66). The loss trains toward CRPS; selection picks
   against it. Only SWA was tried (→ tradeoff, see experiment_log §SWA).
@@ -38,6 +38,16 @@
   ideally select on CALIBRATED val CRPSS (fit T on the epoch's val logits before scoring — adds
   ~5 s/epoch). 15 jobs (3 leads × 5 seeds) + `eval_ensemble_5seed.py`-style comparison.
 - **Cost:** ~1 cluster-day. **Verdict:** strict criterion vs ENS-cal (rule 3).
+- **Result (branch `exp/ckpt-crpss-selection`, seed-42 pilots vs abl_bar, jobs 50425-27 raw arm /
+  50535-37 cal arm, eval `scripts/eval_ckpt_metric_pilots.py`):** ΔCRPSS **+0.054/+0.105/+0.068**
+  — the largest CRPSS deltas of any selection lever — but HSS down at every lead
+  (−0.011/−0.044/−0.046) plus L3 AUC −0.011 → exactly the SWA/vector-T Pareto trade; strict gate
+  FAILS both arms; not 5-seeded. Raw vs calibrated selection is nearly identical (same seed →
+  same trajectory; both picked epoch 24 at L1/L3, epochs 7 vs 5 at L2) — the selection metric's
+  calibration doesn't matter, the *metric family* does. CRPSS-selection = strongest known
+  CRPSS-side point on the Pareto frontier (frontier figure material). Bug found en route: fp16
+  CE overflow silently pinned the in-training T-fit to 1.0 (fixed in `245b4c0`); eval-time
+  calibration was never affected (fp32 logits).
 
 ### 1.2 ordinal_lambda sweep  [CLOSED 2026-06-12: both pilots FAIL gate — λ=1.5 stands]
 - **What/why:** loss = focal + λ·RPS with λ=1.5 never swept (A4 tested only 0 vs 1.5, and the
