@@ -95,6 +95,10 @@ def parse_args():
                    help="A4: set ordinal_lambda=0.0 (focal-only loss)")
     p.add_argument("--seq_len",        type=int, default=None,
                    help="A5: override sequence length (default=6; try 3, 9, 12)")
+    p.add_argument("--ckpt_metric",    type=str, default=None,
+                   choices=["hss", "crpss", "cal_crpss"],
+                   help="Backlog 1.1: checkpoint/early-stop selection metric "
+                        "(default hss; cal_crpss = T-calibrated val CRPSS)")
     return p.parse_args()
 
 
@@ -123,6 +127,7 @@ def main():
     if args.no_month_enc:   cfg.month_encoding = False
     if args.no_ordinal:     cfg.ordinal_lambda = 0.0
     if args.seq_len is not None: cfg.seq_len = args.seq_len
+    if args.ckpt_metric:    cfg.ckpt_metric = args.ckpt_metric
 
     cfg.seed = args.seed
     seed_everything(cfg.seed)
