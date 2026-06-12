@@ -105,6 +105,10 @@ def parse_args():
     p.add_argument("--fixed_epochs",   type=int, default=None,
                    help="Backlog 1.3: train exactly N epochs and checkpoint the "
                         "final one (disables val selection and early stopping)")
+    p.add_argument("--smp_trend_file", type=str, default=None,
+                   help="Backlog 2.1(b): path to SMP linear-trend forecast npz "
+                        "(data/processed/smp_trend.npz). Adds 1 broadcast "
+                        "channel for the target month; in_channels += 1.")
     return p.parse_args()
 
 
@@ -139,6 +143,9 @@ def main():
     if cfg.train_plus_val and not cfg.fixed_epochs:
         raise SystemExit("--train_plus_val requires --fixed_epochs: val is "
                          "in-sample, so val-based selection would be leakage")
+    if args.smp_trend_file is not None:
+        cfg.smp_trend_file = args.smp_trend_file
+        cfg.in_channels += 1
 
     cfg.seed = args.seed
     seed_everything(cfg.seed)

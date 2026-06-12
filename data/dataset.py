@@ -332,6 +332,24 @@ class DroughtDataset(Dataset):
                     f"expected ({self.T}, {self.H}, {self.W})"
                 )
 
+        # Backlog 2.1(b): per-pixel linear-trend extrapolation of SMP to the
+        # TARGET month (IceNet-style trend-forecast channel). Shape (T_full,
+        # H, W); in __getitem__ the map at t+lead is broadcast across seq_len.
+        # Causal by construction: only same-calendar-month years < target year
+        # enter the fit (see scripts/precompute_smp_trend.py).
+        self._smp_trend: np.ndarray | None = None
+        _trend_file = getattr(cfg, "smp_trend_file", None)
+        if _trend_file is not None:
+            tr_data = np.load(_trend_file, allow_pickle=False)
+            if "smp_trend" not in tr_data:
+                raise KeyError("smp_trend_file missing key 'smp_trend'")
+            self._smp_trend = tr_data["smp_trend"].astype(np.float32)
+            if self._smp_trend.shape != (self.T, self.H, self.W):
+                raise ValueError(
+                    f"smp_trend shape mismatch: got {self._smp_trend.shape}, "
+                    f"expected ({self.T}, {self.H}, {self.W})"
+                )
+
         # Per-pixel train-period SEV frequency as a static 32nd input channel
         self.clim_sev: np.ndarray | None = None
         if getattr(cfg, "use_climatology", False):
@@ -549,6 +567,14 @@ class DroughtDataset(Dataset):
                 prior_map[np.newaxis, np.newaxis], (1, sl, H, W)
             ).copy()                                                  # (1, sl, H, W)
             x_out = np.concatenate([x_out, prior_ch], axis=0)
+
+        # ── Backlog 2.1(b): SMP linear-trend forecast for the TARGET month ──
+        if self._smp_trend is not None:
+            trend_map = self._smp_trend[t + self.lead]               # (H, W)
+            trend_ch  = np.broadcast_to(
+                trend_map[np.newaxis, np.newaxis], (1, sl, H, W)
+            ).copy()                                                  # (1, sl, H, W)
+            x_out = np.concatenate([x_out, trend_ch], axis=0)
 
         x_tensor = torch.from_numpy(x_out)
         y_tensor = torch.from_numpy(y_cls_grid)
