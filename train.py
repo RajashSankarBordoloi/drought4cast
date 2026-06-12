@@ -99,6 +99,12 @@ def parse_args():
                    choices=["hss", "crpss", "cal_crpss"],
                    help="Backlog 1.1: checkpoint/early-stop selection metric "
                         "(default hss; cal_crpss = T-calibrated val CRPSS)")
+    p.add_argument("--train_plus_val", action="store_true",
+                   help="Backlog 1.3: train on train+val (targets may fall in "
+                        "val); pair with --fixed_epochs since val is in-sample")
+    p.add_argument("--fixed_epochs",   type=int, default=None,
+                   help="Backlog 1.3: train exactly N epochs and checkpoint the "
+                        "final one (disables val selection and early stopping)")
     return p.parse_args()
 
 
@@ -128,6 +134,11 @@ def main():
     if args.no_ordinal:     cfg.ordinal_lambda = 0.0
     if args.seq_len is not None: cfg.seq_len = args.seq_len
     if args.ckpt_metric:    cfg.ckpt_metric = args.ckpt_metric
+    if args.train_plus_val: cfg.train_plus_val = True
+    if args.fixed_epochs:   cfg.fixed_epochs   = args.fixed_epochs
+    if cfg.train_plus_val and not cfg.fixed_epochs:
+        raise SystemExit("--train_plus_val requires --fixed_epochs: val is "
+                         "in-sample, so val-based selection would be leakage")
 
     cfg.seed = args.seed
     seed_everything(cfg.seed)

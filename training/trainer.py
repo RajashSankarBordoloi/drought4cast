@@ -181,13 +181,19 @@ class Trainer:
               f"+ {self.cfg.ordinal_lambda}×Ordinal")
         print(f"LR schedule: linear warmup ({self.cfg.warmup_epochs} ep) → "
               f"CosineWarmRestarts(T0={self.cfg.cosine_T0})")
-        print(f"Checkpoint metric: val_{getattr(self.cfg, 'ckpt_metric', 'hss')} "
-              f"| patience={self.cfg.patience}")
+        fixed = getattr(self.cfg, "fixed_epochs", 0) > 0
+        if fixed:
+            print(f"Fixed budget: {self.cfg.fixed_epochs} epochs — final epoch is "
+                  f"the checkpoint (no val selection / early stop)")
+        else:
+            print(f"Checkpoint metric: val_{getattr(self.cfg, 'ckpt_metric', 'hss')} "
+                  f"| patience={self.cfg.patience}")
         print(f"{'='*70}\n")
 
         history = {"train": [], "val": []}
+        n_epochs = self.cfg.fixed_epochs if fixed else self.cfg.max_epochs
 
-        for epoch in range(1, self.cfg.max_epochs + 1):
+        for epoch in range(1, n_epochs + 1):
             t0       = time.time()
             train_m  = self._run_epoch(self.train_loader, train=True)
             self.scheduler.step()
@@ -224,7 +230,9 @@ class Trainer:
                      "train": train_m, "val": val_m},
                     default=str) + "\n")
 
-            if val_score > self.best_score:
+            # Fixed budget: every epoch overwrites the checkpoint, so the file
+            # left on disk is the final epoch — no val-based selection.
+            if fixed or val_score > self.best_score:
                 self.best_score       = val_score
                 self.patience_counter = 0
                 torch.save({
