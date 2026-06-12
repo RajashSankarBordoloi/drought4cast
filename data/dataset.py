@@ -218,7 +218,7 @@ class DroughtDataset(Dataset):
 
     def __init__(self, npz_path: str, cfg: CRISPConfig, split: str,
                  cascade_file: str | None = None):
-        assert split in ("train", "val", "test")
+        assert split in ("train", "val", "test", "trainval")
 
         data = np.load(npz_path, allow_pickle=False)
 
@@ -248,10 +248,16 @@ class DroughtDataset(Dataset):
 
         # Build valid_t: index of last input timestep for each sample.
         # target timestep = t + lead must stay within this split.
-        split_idx  = data[f"{split}_idx"]
+        if split == "trainval":
+            # Backlog 1.3: train+val retraining — last-input months span both
+            # original splits; targets may fall anywhere before the test period.
+            split_idx = np.concatenate([data["train_idx"], data["val_idx"]])
+        else:
+            split_idx = data[f"{split}_idx"]
         val_start  = int(data["val_idx"][0])
         test_start = int(data["test_idx"][0])
-        split_end  = {"train": val_start, "val": test_start, "test": self.T}[split]
+        split_end  = {"train": val_start, "val": test_start, "test": self.T,
+                      "trainval": test_start}[split]
 
         self.valid_t = np.array([
             int(t) for t in split_idx
@@ -268,7 +274,7 @@ class DroughtDataset(Dataset):
         self.coords = build_coord_channels(cfg)  # (4, H, W)
 
         # Augmentation parameters (training only)
-        self.training       = (split == "train")
+        self.training       = split in ("train", "trainval")
         self.noise_std      = cfg.aug_noise_std
         self.ch_drop_prob   = cfg.aug_channel_drop_prob
         self.n_dynamic      = cfg.in_channels   # 26 — only these get augmented
@@ -571,11 +577,12 @@ def load_data(cfg: CRISPConfig) -> Dict:
             "Set cfg.npz_path to the correct absolute or relative path."
         )
 
-    train_ds = DroughtDataset(npz_path, cfg, "train")
+    train_split = "trainval" if getattr(cfg, "train_plus_val", False) else "train"
+    train_ds = DroughtDataset(npz_path, cfg, train_split)
     val_ds   = DroughtDataset(npz_path, cfg, "val")
     test_ds  = DroughtDataset(npz_path, cfg, "test")
 
-    print(f"[Data] train={len(train_ds)}  val={len(val_ds)}  test={len(test_ds)}")
+    print(f"[Data] {train_split}={len(train_ds)}  val={len(val_ds)}  test={len(test_ds)}")
 
     kw = dict(num_workers=cfg.num_workers, pin_memory=cfg.pin_memory, drop_last=False)
 

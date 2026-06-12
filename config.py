@@ -155,6 +155,13 @@ class CRISPConfig:
     #   "hss" (default) | "crpss" (raw val CRPSS) | "cal_crpss" (fit T on the
     #   epoch's val logits via NLL grid search, then score calibrated val CRPSS)
     ckpt_metric: str = "hss"
+    # Backlog 1.3: train+val retraining protocol variant.
+    #   train_plus_val=True — training split = train+val (targets may fall in val);
+    #   fixed_epochs>0     — train exactly N epochs, checkpoint the FINAL epoch
+    #                        (no val-based selection or early stopping; required
+    #                        with train_plus_val since val is in-sample).
+    train_plus_val: bool = False
+    fixed_epochs: int = 0
 
     # -- Spatial improvement experiments ------------------------------------
     # Fix A: regional context — add pooled neighbourhood drought state as input channels.
