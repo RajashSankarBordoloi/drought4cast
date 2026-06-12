@@ -93,6 +93,8 @@ def parse_args():
                    help="A3: zero cyclic month encoding channels 23-26")
     p.add_argument("--no_ordinal",     action="store_true",
                    help="A4: set ordinal_lambda=0.0 (focal-only loss)")
+    p.add_argument("--ordinal_lambda", type=float, default=None,
+                   help="Override ordinal/RPS loss weight (default from config: 1.5)")
     p.add_argument("--seq_len",        type=int, default=None,
                    help="A5: override sequence length (default=6; try 3, 9, 12)")
     return p.parse_args()
@@ -122,6 +124,7 @@ def main():
     if args.no_tc_channels: cfg.tc_channels    = False
     if args.no_month_enc:   cfg.month_encoding = False
     if args.no_ordinal:     cfg.ordinal_lambda = 0.0
+    if args.ordinal_lambda is not None: cfg.ordinal_lambda = args.ordinal_lambda
     if args.seq_len is not None: cfg.seq_len = args.seq_len
 
     cfg.seed = args.seed
