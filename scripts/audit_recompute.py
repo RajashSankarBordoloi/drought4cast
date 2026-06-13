@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from scripts.eval_ensemble_5seed import metrics_from_probs  # noqa: E402
 
 NPZ = "predictions_mamba_dual_lead{}.npz"
+UNCERTAINTY_NPZ = "experiments/ensemble_uncertainty_lead{}.npz"
 
 def _load(lead: int) -> tuple[torch.Tensor, torch.Tensor]:
     d = np.load(NPZ.format(lead), allow_pickle=True)
@@ -30,6 +31,12 @@ def recompute_h_tier(lead: int) -> dict:
     probs, targets = _load(lead)
     return metrics_from_probs(probs, targets)
 
+def recompute_psev_std(lead: int) -> float:
+    """V-tier: mean ensemble std(P(SEV)) over land pixels, from
+    experiments/ensemble_uncertainty_lead{L}.npz (std_psev masked to land)."""
+    d = np.load(UNCERTAINTY_NPZ.format(lead), allow_pickle=True)
+    return float(d["std_psev"][:, d["mask"]].mean())
+
 if __name__ == "__main__":
     for L in (1, 2, 3):
-        print(f"L{L}: {recompute_h_tier(L)}")
+        print(f"L{L}: {recompute_h_tier(L)}  psev_std={recompute_psev_std(L):.5f}")

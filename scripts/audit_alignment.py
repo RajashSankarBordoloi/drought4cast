@@ -12,7 +12,7 @@ import os, sys, json
 import yaml
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from scripts.audit_recompute import recompute_h_tier  # noqa: E402
+from scripts.audit_recompute import recompute_h_tier, recompute_psev_std  # noqa: E402
 
 TOL = 1e-3
 CITED = "docs/alignment_audit/cited_values.yaml"
@@ -26,26 +26,50 @@ def verdict(recomputed, cited, tier: str) -> str:
     return "ALIGNED" if abs(recomputed - cited) <= TOL else "STALE"
 
 
+# A-tier per-seed numbers are anchored to the in-repo BAR5 constants
+# (scripts/eval_ablations_test.py) — the canonical source the results tables copied them
+# from. This is a provenance/transcription check, not an independent recompute:
+# an independent A-tier recompute needs the per-seed checkpoints, which save an
+# unfaithful cfg and CANNOT be rebuilt (see the "BAR5-rebuild GOTCHA" note).
+# BAR5[lead]["auc"] is the onset-vs-control AUC (== elevated_risk_onset_auc).
+_BAR5_NAME = {"hss": "hss", "crpss": "crpss", "onset_auc": "auc", "auc": "auc"}
+_BAR5_ARTIFACTS = {"bar5_per_seed", "baselines_comparison_row_mamba_dual",
+                   "elevated_risk_onset_auc"}
+_H_NAME = {"crpss": "crpss", "hss": "hss", "auc": "auc", "f1sev": "f1sev"}
+
+
 def _recompute_for(row: dict) -> dict:
     """Return {metric_key: recomputed_value_or_None} for one artifact row.
 
-    H-tier headline ensemble metrics are recomputed from the npz. Every other
-    metric is left None here (filled from committed JSON/constants in a follow-up
-    iteration) so the matrix surfaces them as UNVERIFIABLE until a trusted path
-    is pinned — this is intentional: it forces an explicit decision per number.
+    Each tier is recomputed via its canonical source:
+      H (headline ensemble) -> independent recompute from the deployed npz.
+      A (per-seed / onset)   -> the in-repo BAR5 constants (provenance check; the
+                                checkpoints can't be rebuilt — BAR5-rebuild gotcha).
+      V (seed spread)        -> independent recompute from the uncertainty npz.
+    A key left None surfaces as UNVERIFIABLE — an explicit "no trusted path" flag.
     """
+    artifact = row["artifact"]
+    is_headline_ens = artifact == "experiments/eval_ensemble_5seed.json"
+    is_bar5 = artifact in _BAR5_ARTIFACTS
+    is_psev_std = artifact == "ensemble_uncertainty_std"
+    bar5 = None
     out = {}
-    is_headline_ens = row["artifact"] == "experiments/eval_ensemble_5seed.json"
-    cache = {}
+    htier_cache = {}
     for key, _cited in row["metrics"].items():
         rec = None
-        if is_headline_ens and "_l" in key:
+        if "_l" in key:
             name, lead = key.rsplit("_l", 1)
             lead = int(lead)
-            cache.setdefault(lead, recompute_h_tier(lead))
-            metric_map = {"crpss": "crpss", "hss": "hss", "auc": "auc", "f1sev": "f1sev"}
-            if name in metric_map:
-                rec = cache[lead][metric_map[name]]
+            if is_headline_ens and name in _H_NAME:
+                htier_cache.setdefault(lead, recompute_h_tier(lead))
+                rec = htier_cache[lead][_H_NAME[name]]
+            elif is_bar5 and name in _BAR5_NAME:
+                if bar5 is None:
+                    from scripts.eval_ablations_test import BAR5  # lazy: heavy import
+                    bar5 = BAR5
+                rec = bar5[lead][_BAR5_NAME[name]][0]
+            elif is_psev_std and name == "psev_std":
+                rec = recompute_psev_std(lead)
         out[key] = rec
     return out
 

@@ -43,3 +43,43 @@ def test_verdict_logic():
     assert verdict(0.3820, 0.382, tier="H") == "ALIGNED"     # within 1e-3
     assert verdict(0.300, 0.382, tier="H") == "STALE"        # outside tol
     assert verdict(None, 0.382, tier="A") == "UNVERIFIABLE"  # no recomputed value
+
+
+def test_recompute_a_tier_from_bar5_constants():
+    # A-tier per-seed numbers verify against the in-repo BAR5 dict (provenance check).
+    from scripts.audit_alignment import _recompute_for
+    row = {"artifact": "bar5_per_seed",
+           "metrics": {"hss_l1": 0.4488, "crpss_l3": 0.109}}
+    out = _recompute_for(row)
+    assert out["hss_l1"] is not None and abs(out["hss_l1"] - 0.4488) <= 1e-3
+    assert out["crpss_l3"] is not None and abs(out["crpss_l3"] - 0.109) <= 1e-3
+
+
+def test_recompute_onset_auc_pinned_to_bar5():
+    # onset-vs-control AUC == BAR5[lead]["auc"] (same published quantity).
+    from scripts.audit_alignment import _recompute_for
+    row = {"artifact": "elevated_risk_onset_auc",
+           "metrics": {"onset_auc_l1": 0.892, "onset_auc_l3": 0.805}}
+    out = _recompute_for(row)
+    assert out["onset_auc_l1"] is not None and abs(out["onset_auc_l1"] - 0.892) <= 1e-3
+    assert out["onset_auc_l3"] is not None and abs(out["onset_auc_l3"] - 0.805) <= 1e-3
+
+
+def test_recompute_baselines_row_from_bar5():
+    # The relabelled (A-tier) baselines mamba_dual row verifies against BAR5 hss.
+    from scripts.audit_alignment import _recompute_for
+    row = {"artifact": "baselines_comparison_row_mamba_dual",
+           "metrics": {"hss_l1": 0.449, "hss_l2": 0.272, "hss_l3": 0.178}}
+    out = _recompute_for(row)
+    for k, c in row["metrics"].items():
+        assert out[k] is not None and abs(out[k] - c) <= 1e-3, f"{k}: {out[k]} vs {c}"
+
+
+def test_recompute_v_tier_psev_std_from_npz():
+    # V-tier seed-spread recomputed from experiments/ensemble_uncertainty_lead{L}.npz.
+    from scripts.audit_alignment import _recompute_for
+    row = {"artifact": "ensemble_uncertainty_std",
+           "metrics": {"psev_std_l1": 0.010, "psev_std_l2": 0.014, "psev_std_l3": 0.017}}
+    out = _recompute_for(row)
+    for k, c in row["metrics"].items():
+        assert out[k] is not None and abs(out[k] - c) <= 1e-3, f"{k}: {out[k]} vs {c}"
