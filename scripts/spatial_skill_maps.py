@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """
-Per-pixel HSS and recall_sev maps from 5-seed x 3-lead mamba_dual ensemble.
+Per-pixel HSS and recall_sev maps for the DEPLOYED 5-seed ENS-cal ensemble, leads 1-3.
+
+Reads the deployed prediction npz (predictions_mamba_dual_lead{L}.npz) — NOT
+checkpoint forward passes — so the maps match the v1.1 headline and run offline/CPU.
+The pre-2026-06-10 version summed PER-SEED confusion matrices (each seed's own
+argmax); this uses the deployed ENS-cal `pred_class` (argmax of the calibrated
+ensemble-mean probs), i.e. the actual operational forecast, vs `true_class`.
 
 Outputs:
   experiments/spatial_skill_maps.npz
@@ -14,123 +20,69 @@ import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import numpy as np
-import torch
-from torch.utils.data import DataLoader
 import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
 
-from config import CRISPConfig
-from models.drought_mamba import DroughtMamba
-from data.dataset import DroughtDataset
-from data.calibration import fit_temperature, apply_temperature
 
-
-NPZ      = "data/processed/preprocessed_data_seq_len_6.npz"
+NPZ      = "predictions_mamba_dual_lead{}.npz"
 OUT_DIR  = "experiments"
-SEEDS    = [42, 43, 44, 45, 46]
 LEADS    = [1, 2, 3]
-H, W     = 129, 135
-
-CKPT_DIRS = {
-    (seed, 1): f"checkpoints/mamba_dual_seed_{seed}"
-    for seed in SEEDS
-} | {
-    (seed, lead): f"checkpoints/mamba_dual_lead{lead}_seed_{seed}"
-    for seed in SEEDS for lead in [2, 3]
-}
-
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 
 def recall_sev_from_conf(conf: np.ndarray) -> np.ndarray:
-    """conf: (H, W, 3, 3) int32. Returns recall_sev (H, W)."""
+    """conf: (H, W, 3, 3) int. Returns recall_sev (H, W)."""
     tp_sev = conf[:, :, 0, 0]
     n_sev  = conf[:, :, 0, :].sum(axis=-1)
     return tp_sev / np.maximum(n_sev, 1).astype(float)
 
 
 def hss_from_conf(conf: np.ndarray) -> np.ndarray:
-    """conf: (H, W, 3, 3) int32. Returns HSS (H, W)."""
+    """conf: (H, W, 3, 3) int. Returns HSS (H, W)."""
     n        = conf.sum(axis=(-1, -2)).astype(float)
     correct  = conf[:, :, 0, 0] + conf[:, :, 1, 1] + conf[:, :, 2, 2]
     row      = conf.sum(axis=-1).astype(float)
     col      = conf.sum(axis=-2).astype(float)
     expected = (row * col).sum(axis=-1) / np.maximum(n, 1)
     denom    = n - expected
-    return np.where(denom > 0, (correct - expected) / denom, 0.0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        hss = (correct - expected) / denom
+    return np.where(denom > 0, hss, 0.0)
 
 
-def accumulate_conf(model, test_loader, T, device) -> np.ndarray:
+def conf_from_npz(lead: int) -> tuple[np.ndarray, np.ndarray]:
+    """Per-pixel (H,W,3,3) confusion from the deployed ENS-cal pred_class vs
+    true_class over land pixels; also returns the land mask."""
+    d = np.load(NPZ.format(lead), allow_pickle=True)
+    mask  = d["mask"].astype(bool)            # (H, W)
+    preds = d["pred_class"].astype(np.int64)  # (T, H, W)
+    truth = d["true_class"].astype(np.int64)  # (T, H, W)
+    H, W = mask.shape
+    valid = (truth >= 0) & mask[None]         # land + labelled
     conf = np.zeros((H, W, 3, 3), dtype=np.int32)
-    model.eval()
-    with torch.no_grad():
-        for x_batch, y_batch in test_loader:
-            logits = model(x_batch.to(device))["logits"]
-            logits = apply_temperature(logits, T)
-            preds  = logits.argmax(dim=1).cpu().numpy()
-            y      = y_batch.numpy()
-            valid  = (y >= 0)
-            for tc in range(3):
-                for pc in range(3):
-                    conf[:, :, tc, pc] += (
-                        valid & (y == tc) & (preds == pc)
-                    ).sum(axis=0).astype(np.int32)
-    return conf
-
-
-def load_model(seed: int, lead: int, device: str):
-    cfg = CRISPConfig()
-    cfg.lead          = lead
-    cfg.seed          = seed
-    cfg.dual_stream   = True
-    cfg.patch_spatial = False
-
-    model = DroughtMamba(cfg).to(device)
-    ckpt  = torch.load(
-        os.path.join(CKPT_DIRS[(seed, lead)], "best_model.pt"),
-        map_location=device, weights_only=False
-    )
-    model.load_state_dict(ckpt["model_state"])
-    model.eval()
-
-    val_ds     = DroughtDataset(NPZ, cfg, "val")
-    val_loader = DataLoader(val_ds, batch_size=4, shuffle=False, num_workers=0)
-    T = fit_temperature(model, val_loader, device)
-    return model, T
-
-
-def make_test_loader(lead: int) -> DataLoader:
-    cfg = CRISPConfig()
-    cfg.lead = lead
-    test_ds = DroughtDataset(NPZ, cfg, "test")
-    return DataLoader(test_ds, batch_size=4, shuffle=False, num_workers=0)
+    for tc in range(3):
+        for pc in range(3):
+            conf[:, :, tc, pc] = (valid & (truth == tc) & (preds == pc)).sum(axis=0)
+    return conf, mask
 
 
 def main():
-    device = DEVICE
-    print(f"Device: {device}")
-
-    raw  = np.load(NPZ, allow_pickle=True)
-    mask = raw["mask_refined"].astype(bool)
-
-    recall_maps = np.zeros((3, H, W), dtype=np.float32)
-    hss_maps    = np.zeros((3, H, W), dtype=np.float32)
+    sample_mask = None
+    recall_maps = None
+    hss_maps    = None
 
     for li, lead in enumerate(LEADS):
-        test_loader = make_test_loader(lead)
-        conf_sum = np.zeros((H, W, 3, 3), dtype=np.int32)
-
-        for seed in SEEDS:
-            print(f"  lead={lead} seed={seed} ...", flush=True)
-            model, T = load_model(seed, lead, device)
-            conf_sum += accumulate_conf(model, test_loader, T, device)
-            del model
-
-        recall_maps[li] = recall_sev_from_conf(conf_sum)
-        hss_maps[li]    = hss_from_conf(conf_sum)
+        conf, mask = conf_from_npz(lead)
+        if recall_maps is None:
+            H, W = mask.shape
+            recall_maps = np.zeros((3, H, W), dtype=np.float32)
+            hss_maps    = np.zeros((3, H, W), dtype=np.float32)
+            sample_mask = mask
+        recall_maps[li] = recall_sev_from_conf(conf)
+        hss_maps[li]    = hss_from_conf(conf)
         print(f"Lead {lead}: mean recall_sev={recall_maps[li][mask].mean():.3f}  "
               f"mean_hss={hss_maps[li][mask].mean():.3f}")
 
+    mask = sample_mask
     out_npz = os.path.join(OUT_DIR, "spatial_skill_maps.npz")
     np.savez(out_npz, recall_sev=recall_maps, hss=hss_maps, mask=mask)
     print(f"Saved arrays -> {out_npz}")
@@ -141,7 +93,7 @@ def main():
     hss_cmap = plt.get_cmap("RdYlGn")
 
     fig, axes = plt.subplots(2, 3, figsize=(13, 8))
-    fig.suptitle("mamba_dual -- Per-pixel skill (5-seed ensemble, test set 2016-2022)",
+    fig.suptitle("mamba_dual -- Per-pixel skill (deployed 5-seed ENS-cal, test set 2016-2022)",
                  fontsize=12, y=1.01)
 
     row_titles = ["recall_SEV", "HSS"]

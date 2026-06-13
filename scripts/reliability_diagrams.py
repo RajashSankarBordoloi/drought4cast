@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 """
-P(SEV) reliability diagrams before and after temperature scaling.
-Seed=42, lead=1. Plots 2-panel figure: raw vs calibrated.
+P(SEV) reliability diagrams for the DEPLOYED 5-seed ENS-cal ensemble, leads 1-3.
+
+Reads the deployed prediction npz (predictions_mamba_dual_lead{L}.npz, calibrated
+5-seed prob-mean ensemble) — NOT a checkpoint forward pass — so the figure matches
+the v1.1 headline and runs offline/CPU. The pre-2026-06-10 version plotted a
+single-seed raw-vs-calibrated panel (seed 42) from checkpoints; the deployed npz
+stores only the calibrated ensemble probs, so this shows calibrated reliability
+across all three leads (the T-scaling improvement lives in the methods text/ECE).
 
 Output: experiments/reliability_diagrams.png
 
@@ -13,23 +19,12 @@ import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import numpy as np
-import torch
-import torch.nn.functional as F
-from torch.utils.data import DataLoader
 import matplotlib.pyplot as plt
 
-from config import CRISPConfig
-from models.drought_mamba import DroughtMamba
-from data.dataset import DroughtDataset
-from data.calibration import fit_temperature, apply_temperature
 
-
-NPZ     = "data/processed/preprocessed_data_seq_len_6.npz"
+NPZ     = "predictions_mamba_dual_lead{}.npz"
 OUT_DIR = "experiments"
-SEED    = 42
-LEAD    = 1
-CKPT    = f"checkpoints/mamba_dual_seed_{SEED}/best_model.pt"
-DEVICE  = "cuda" if torch.cuda.is_available() else "cpu"
+LEADS   = [1, 2, 3]
 BINS    = np.linspace(0, 1, 11)
 
 
@@ -60,80 +55,39 @@ def ece(probs: np.ndarray, labels: np.ndarray, bins: np.ndarray) -> float:
     return float(val)
 
 
-def collect_probs(model, loader, T, device) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Returns (probs_raw, probs_cal, labels) flat arrays over all valid land pixels."""
-    probs_raw_all, probs_cal_all, labels_all = [], [], []
-    model.eval()
-    with torch.no_grad():
-        for x_batch, y_batch in loader:
-            logits     = model(x_batch.to(device))["logits"]
-            logits_cal = apply_temperature(logits, T)
-
-            p_raw = F.softmax(logits,     dim=1)[:, 0].cpu().numpy()
-            p_cal = F.softmax(logits_cal, dim=1)[:, 0].cpu().numpy()
-            y     = y_batch.numpy()
-            valid = (y >= 0)
-
-            probs_raw_all.extend(p_raw[valid].tolist())
-            probs_cal_all.extend(p_cal[valid].tolist())
-            labels_all.extend((y[valid] == 0).astype(int).tolist())
-
-    return (np.array(probs_raw_all, dtype=np.float32),
-            np.array(probs_cal_all, dtype=np.float32),
-            np.array(labels_all,    dtype=np.int32))
+def load_psev_labels(lead: int) -> tuple[np.ndarray, np.ndarray]:
+    """Returns (P(SEV), SEV-label) flat over land pixels from the deployed npz."""
+    d = np.load(NPZ.format(lead), allow_pickle=True)
+    mask = d["mask"]
+    probs = d["probs_sev"][:, mask].ravel().astype(np.float32)
+    labels = (d["true_class"][:, mask] == 0).ravel().astype(np.int32)
+    return probs, labels
 
 
 def main():
-    device = DEVICE
-    print(f"Device: {device}  seed={SEED}  lead={LEAD}")
-
-    cfg               = CRISPConfig()
-    cfg.lead          = LEAD
-    cfg.seed          = SEED
-    cfg.dual_stream   = True
-    cfg.patch_spatial = False
-
-    model = DroughtMamba(cfg).to(device)
-    ckpt  = torch.load(CKPT, map_location=device, weights_only=False)
-    model.load_state_dict(ckpt["model_state"])
-
-    val_ds     = DroughtDataset(NPZ, cfg, "val")
-    val_loader = DataLoader(val_ds, batch_size=4, shuffle=False, num_workers=0)
-    T = fit_temperature(model, val_loader, device)
-    print(f"Temperature T = {T:.4f}")
-
-    test_ds     = DroughtDataset(NPZ, cfg, "test")
-    test_loader = DataLoader(test_ds, batch_size=4, shuffle=False, num_workers=0)
-    p_raw, p_cal, labels = collect_probs(model, test_loader, T, device)
-
-    ece_raw = ece(p_raw, labels, BINS)
-    ece_cal = ece(p_cal, labels, BINS)
-    print(f"ECE  raw={ece_raw:.4f}  calibrated={ece_cal:.4f}")
-
-    m_raw, f_raw, c_raw = reliability_curve(p_raw, labels, BINS)
-    m_cal, f_cal, c_cal = reliability_curve(p_cal, labels, BINS)
-
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4.5), sharey=True)
-    fig.suptitle(f"P(SEV) Reliability -- mamba_dual seed={SEED} lead={LEAD} (test 2016-2022)",
+    fig, axes = plt.subplots(1, 3, figsize=(13, 4.5), sharey=True)
+    fig.suptitle("P(SEV) Reliability -- deployed 5-seed ENS-cal ensemble (test 2016-2022)",
                  fontsize=11)
 
-    for ax, m, f, c, ece_v, title in [
-        (axes[0], m_raw, f_raw, c_raw, ece_raw, "Raw (uncalibrated)"),
-        (axes[1], m_cal, f_cal, c_cal, ece_cal, f"Calibrated (T={T:.3f})"),
-    ]:
+    for ax, lead in zip(axes, LEADS):
+        probs, labels = load_psev_labels(lead)
+        ece_v = ece(probs, labels, BINS)
+        m, f, c = reliability_curve(probs, labels, BINS)
+        print(f"Lead {lead}: ECE={ece_v:.4f}  n={probs.size}  SEV_rate={labels.mean():.4f}")
+
         ax.plot([0, 1], [0, 1], "k--", lw=1, alpha=0.5, label="Perfect")
         sizes = np.log1p(c) * 20
         ax.scatter(m, f, s=sizes, zorder=5, color="#E34A33", edgecolors="k", lw=0.5)
-        ax.plot(m, f, "-o", color="#E34A33", lw=1.5, ms=4, label="Model")
+        ax.plot(m, f, "-o", color="#E34A33", lw=1.5, ms=4, label="ENS-cal")
         ax.set_xlabel("Mean predicted P(SEV)")
-        ax.set_ylabel("Observed SEV fraction")
         ax.set_xlim(-0.02, 1.02)
         ax.set_ylim(-0.02, 1.02)
-        ax.set_title(title, fontsize=10)
+        ax.set_title(f"Lead {lead}", fontsize=10)
         ax.text(0.05, 0.93, f"ECE = {ece_v:.4f}", transform=ax.transAxes,
                 fontsize=9, va="top",
                 bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="gray", alpha=0.8))
         ax.legend(fontsize=8)
+    axes[0].set_ylabel("Observed SEV fraction")
 
     plt.tight_layout()
     out_png = os.path.join(OUT_DIR, "reliability_diagrams.png")
