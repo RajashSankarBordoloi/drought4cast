@@ -86,14 +86,26 @@
 
 ## Tier 2 — preprocessing/dataset changes (v2; target or features redefined)
 
-### 2.1 trend/non-stationarity handling  [prior: small gain; the citable fix]
+### 2.1 trend/non-stationarity handling  [variant (b) CLOSED 2026-06-13: FAIL gate — broadly positive but ALL within noise floor; (a) deprioritized]
 - **What/why:** z-stats are 1981–2010; 2016–22 test is warming-shifted (VPD z=33 → clipped ±6).
   IceNet's answer: linear-trend forecast as input channel.
 - **How (two variants):** (a) per-pixel-month linear detrend in preprocess.py Step 5/6 before
   z-scoring; (b) extra channel = per-pixel linear-trend extrapolation of SMP to target month.
   (b) is cheaper (no NPZ rebuild — precompute like `precompute_smp_smooth.py`, add via a
   `--*_file` channel hook in dataset.py).
-- **Cost:** (b) 1 precompute + 6 pilot jobs. **Verdict:** pilot gate then strict criterion.
+- **Result (b) (branch `exp/trend-channel`, seed-42 pilots jobs 50562/63/64, eval job 50567,
+  `scripts/eval_trend_pilots.py`):** the most broadly-positive pilot of any lever — **11 of 12
+  metric-lead cells improve** (HSS +0.013/+0.026/+0.007, CRPSS +0.003/+0.013/+0.002, f1_sev
+  +0.004/+0.013/+0.017, AUC +0.005/+0.017) — but no ΔCRPSS approaches the +0.04 gate and L3 AUC
+  regresses −0.017 → FAIL; every delta is inside the ±0.04 single-seed noise floor, so the
+  uniform sign pattern is suggestive but unresolvable on this test set (measurement-floor story
+  again). Not 5-seeded per pre-registered gate. Channel itself verified meaningful: causal
+  per-pixel per-calendar-month OLS extrapolation tracks the test-period wet drift (pred test
+  mean 0.654 vs train 0.537; raw test SMP 0.694; `scripts/precompute_smp_trend.py`). Variant
+  (a) (full detrend, NPZ rebuild + 15-job retrain) is NOT closed by this but its prior drops:
+  the cheap form of the same fix produced sub-noise gains — don't spend a rebuild on it.
+  Paper note: cite IceNet trend-channel as tried (closest analogue), gains within measurement
+  floor. Feature (`--smp_trend_file` + precompute) cherry-picked to master.
 
 ### 2.2 SMP label denoising (±1-month percentile pooling)  [prior: unknown; redefines target]
 - **What/why:** percentiles ranked against ~29 train samples/month → resolution 0.034; SEV
