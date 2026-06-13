@@ -109,6 +109,11 @@ def parse_args():
                    help="Backlog 2.1(b): path to SMP linear-trend forecast npz "
                         "(data/processed/smp_trend.npz). Adds 1 broadcast "
                         "channel for the target month; in_channels += 1.")
+    p.add_argument("--multiscale_file", type=str, default=None,
+                   help="Backlog 2.3: path to multi-timescale SPI/SPEI npz "
+                        "(data/processed/multiscale.npz). Adds 6 time-varying "
+                        "channels (3/6/12-mo precip + water balance); "
+                        "in_channels += 6.")
     return p.parse_args()
 
 
@@ -146,6 +151,9 @@ def main():
     if args.smp_trend_file is not None:
         cfg.smp_trend_file = args.smp_trend_file
         cfg.in_channels += 1
+    if args.multiscale_file is not None:
+        cfg.multiscale_file = args.multiscale_file
+        cfg.in_channels += 6
 
     cfg.seed = args.seed
     seed_everything(cfg.seed)

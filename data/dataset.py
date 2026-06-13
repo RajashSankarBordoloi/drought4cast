@@ -350,6 +350,23 @@ class DroughtDataset(Dataset):
                     f"expected ({self.T}, {self.H}, {self.W})"
                 )
 
+        # Backlog 2.3: multi-timescale SPI/SPEI accumulation channels. Shape
+        # (C=6, T_full, H, W), time-varying — one map per input timestep, so
+        # the Mamba sees evolving 3/6/12-month wet/dry memory. In __getitem__
+        # we slice [:, t-sl+1:t+1]. Causal & train-standardized (see
+        # scripts/precompute_multiscale.py).
+        self._multiscale: np.ndarray | None = None
+        _ms_file = getattr(cfg, "multiscale_file", None)
+        if _ms_file is not None:
+            ms_data = np.load(_ms_file, allow_pickle=False)
+            if "multiscale" not in ms_data:
+                raise KeyError("multiscale_file missing key 'multiscale'")
+            self._multiscale = ms_data["multiscale"].astype(np.float32)
+            if self._multiscale.shape[1:] != (self.T, self.H, self.W):
+                raise ValueError(
+                    f"multiscale shape mismatch: got {self._multiscale.shape}, "
+                    f"expected (C, {self.T}, {self.H}, {self.W})")
+
         # Per-pixel train-period SEV frequency as a static 32nd input channel
         self.clim_sev: np.ndarray | None = None
         if getattr(cfg, "use_climatology", False):
@@ -575,6 +592,11 @@ class DroughtDataset(Dataset):
                 trend_map[np.newaxis, np.newaxis], (1, sl, H, W)
             ).copy()                                                  # (1, sl, H, W)
             x_out = np.concatenate([x_out, trend_ch], axis=0)
+
+        # ── Backlog 2.3: multi-timescale SPI/SPEI channels (time-varying) ──
+        if self._multiscale is not None:
+            ms_seq = self._multiscale[:, t - sl + 1 : t + 1]        # (6, sl, H, W)
+            x_out  = np.concatenate([x_out, ms_seq], axis=0)
 
         x_tensor = torch.from_numpy(x_out)
         y_tensor = torch.from_numpy(y_cls_grid)
