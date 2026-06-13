@@ -116,3 +116,13 @@ def test_ensemble_elevated_risk_matches_cal_ensemble_anchor():
     assert abs(m["recall"] - 0.6459) <= 1e-3, m
     assert abs(m["far"] - 0.0419) <= 1e-3, m
     assert abs(m["prec"] - 0.3533) <= 1e-3, m
+
+
+def test_temporal_enso_partition_counts():
+    # Structural known-answer: promoting to ENS-cal must NOT change the ENSO partition
+    # (only the HSS values). Lead-1 published counts: LaNina 27 / ElNino 7 / Neutral 37.
+    from scripts.temporal_stratification import stratify
+    ph = stratify(1)["phase_hss"]
+    assert ph["LaNina"]["n"] == 27, ph
+    assert ph["ElNino"]["n"] == 7, ph
+    assert ph["Neutral"]["n"] == 37, ph
