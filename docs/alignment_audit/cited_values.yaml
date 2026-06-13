@@ -41,11 +41,24 @@
   tier: A
   source_script: eval/eval_elevated_risk.py
   input: per-seed calibrated path (eval_thr_calibrated.py is the trusted reproducer)
-  source_ref: "results notes §5-seed×3-lead elevated-risk — AUC column (onset-vs-control)"
+  source_ref: "results notes §5-seed×3-lead elevated-risk — AUC column (onset-vs-control, PER-SEED)"
   metrics:
     onset_auc_l1: 0.892
     onset_auc_l2: 0.851
     onset_auc_l3: 0.805
+
+# PROMOTED 2026-06-13 (user-approved): the deployed ENS-cal onset-vs-control AUC,
+# recomputed offline from the npz + onset/control pairs. Replaces the per-seed row
+# above as the headline elevated-risk AUC (per-seed kept as the A-tier reference).
+- artifact: elevated_risk_onset_auc_ensemble
+  tier: H
+  source_script: scripts/eval_elevated_risk_ensemble.py
+  input: predictions_mamba_dual_lead{1,2,3}.npz + onset/control pairs
+  source_ref: "results notes §Elevated-Risk — deployed ENS-cal onset-vs-control AUC"
+  metrics:
+    onset_auc_l1: 0.899
+    onset_auc_l2: 0.870
+    onset_auc_l3: 0.843
 
 - artifact: bar5_per_seed
   tier: A
