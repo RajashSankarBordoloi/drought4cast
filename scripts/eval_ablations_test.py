@@ -114,8 +114,14 @@ def get_loaders(cfg, device):
     return _DCACHE[key]
 
 
-def eval_ckpt(ckpt_dir, device):
-    """Rebuild from saved cfg, reproduce inputs, return test metrics dict."""
+def eval_ckpt(ckpt_dir, device, return_arrays=False):
+    """Rebuild from saved cfg, reproduce inputs, return test metrics dict.
+
+    If return_arrays=True, the dict also carries the calibrated test logits and
+    targets under "_tlog_cal"/"_ttgt" so callers can recompute metrics (e.g. CRPSS
+    against an alternative climatology) without a second forward pass. Existing
+    callers ignore the extra keys, so the default behaviour is unchanged.
+    """
     path = os.path.join("checkpoints", ckpt_dir, "best_model.pt")
     if not os.path.exists(path):
         return None
@@ -143,13 +149,17 @@ def eval_ckpt(ckpt_dir, device):
     tlf, ttf = flat_valid(tlog, ttgt)
     m_raw = compute_all_metrics(tlog, ttgt)
     m_cal = compute_all_metrics(tlog / T, ttgt)
-    return {
+    res = {
         "T": round(T, 4),
         "hss": round(m_raw["hss"], 4),
         "crpss": round(m_cal["crpss"], 4),
         "auc": round(auc_psev(tlf, ttf, T), 4),
         "f1sev": round(m_cal["f1_sev"], 4),
     }
+    if return_arrays:
+        res["_tlog_cal"] = tlog / T   # calibrated test logits (for alt-climo CRPSS)
+        res["_ttgt"] = ttgt           # test targets
+    return res
 
 
 def main():

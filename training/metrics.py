@@ -134,7 +134,26 @@ def recall_sev(logits: torch.Tensor, targets: torch.Tensor,
         return tp / n_sev
 
 
-def crpss(logits: torch.Tensor, targets: torch.Tensor) -> float:
+def empirical_class_probs(targets: torch.Tensor,
+                          num_classes: int = N_CLASSES) -> torch.Tensor:
+    """
+    Empirical class rates [SEV, MOD, ND] over valid pixels (ignores IGNORE_INDEX).
+
+    Use to build a CRPSS reference climatology from a given split's targets:
+      * train climatology  -> a-priori operational reference (the published default)
+      * test  climatology   -> oracle / sensitivity reference (covariate-shift bound)
+    Returns a (num_classes,) float tensor; NaN if no valid pixels.
+    """
+    with torch.no_grad():
+        t = targets.reshape(-1)
+        t = t[t != IGNORE_INDEX]
+        if t.numel() == 0:
+            return torch.full((num_classes,), float("nan"))
+        return torch.bincount(t, minlength=num_classes).float() / t.numel()
+
+
+def crpss(logits: torch.Tensor, targets: torch.Tensor,
+          climo: torch.Tensor | None = None) -> float:
     """
     Ordinal CRPSS (Continuous Ranked Probability Skill Score).
 
@@ -145,20 +164,25 @@ def crpss(logits: torch.Tensor, targets: torch.Tensor) -> float:
 
     CRPSS = 1 - mean(CRPS_model) / mean(CRPS_climo)
 
-    Reference forecast: fixed training climatology [SEV=0.069, MOD=0.206, ND=0.725].
-    Higher is better; 0 = climatology; 1 = perfect.
+    Reference forecast (``climo``): a fixed [K] class-probability vector. Defaults to
+    CLIMO_PROBS = training climatology [SEV=0.069, MOD=0.206, ND=0.725] — the published
+    operational reference (a-priori available). Pass a different vector (e.g. the test-
+    period rates from empirical_class_probs(test_targets)) to score against an alternative
+    baseline for sensitivity reporting. Higher is better; 0 = reference; 1 = perfect.
     """
     with torch.no_grad():
         probs, tgt = _valid_pixels(logits.detach(), targets)
         if tgt.numel() == 0:
             return float("nan")
 
+        ref = CLIMO_PROBS if climo is None else torch.as_tensor(climo, dtype=torch.float32)
+
         # Model CRPS
         model_crps = _ordinal_crps(probs, tgt)
 
-        # Climatology CRPS (same probs broadcast for every pixel)
-        climo = CLIMO_PROBS.to(tgt.device).unsqueeze(0).expand(tgt.numel(), -1)
-        climo_crps_val = _ordinal_crps(climo, tgt)
+        # Climatology CRPS (same reference probs broadcast for every pixel)
+        climo_e = ref.to(tgt.device).unsqueeze(0).expand(tgt.numel(), -1)
+        climo_crps_val = _ordinal_crps(climo_e, tgt)
 
         if climo_crps_val == 0.0:
             return float("nan")

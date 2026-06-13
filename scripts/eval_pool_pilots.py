@@ -15,103 +15,125 @@ Why this is not a normal pilot eval:
 
 Metric handling:
   * HSS, AUC(P(SEV))  -- climatology-free; the clean cross-world comparison.
-  * CRPSS             -- skill vs climatology. training.metrics.CLIMO_PROBS is
-                         hardcoded to the ORIGINAL train rates [0.069,0.206,0.725].
-                         For abl_bar (original labels) that is correct. For pool1
-                         (pooled labels) it is WRONG, so we monkeypatch CLIMO_PROBS
-                         to the POOLED train rates while scoring pool1, giving an
-                         internally-consistent pooled-world CRPSS.
+  * CRPSS             -- reported under BOTH reference climatologies (--crpss_climo):
+      train-climo : each world's TRAIN class rates. The published/operational a-priori
+                    reference (orig world uses the hardcoded CLIMO_PROBS, reproducing
+                    BAR5/ENS-cal exactly; pooled world uses pooled-train rates).
+      test-climo  : each world's TEST class rates (empirical_class_probs of the test
+                    targets). An ORACLE/sensitivity bound — quantifies how much the
+                    train/test SEV covariate shift flatters the published CRPSS.
+    The two columns come from a single forward pass via eval_ckpt(return_arrays=True).
 
 abl_bar_lead{L}  : seed-42 mamba_dual, ORIGINAL NPZ (cfg.npz_path resolves there).
 pool1_lead{L}    : seed-42 mamba_dual, identical recipe, POOLED NPZ.
-eval_ckpt rebuilds each model from its own saved cfg and loads that cfg's NPZ,
-so each run is automatically scored on its own label world.
 
-Usage:  python scripts/eval_pool_pilots.py
+Usage:  python scripts/eval_pool_pilots.py [--crpss_climo {train,test,both}]
 Output: experiments/eval_pool_pilots.json
 """
 from __future__ import annotations
-import json, os, sys, time
+import argparse, json, os, sys, time
 import numpy as np
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import training.metrics as M               # noqa: E402  (for CLIMO_PROBS monkeypatch)
-from scripts.eval_ablations_test import eval_ckpt, LEADS  # noqa: E402
+from training.metrics import crpss, empirical_class_probs, CLIMO_PROBS  # noqa: E402
+from scripts.eval_ablations_test import eval_ckpt, LEADS                 # noqa: E402
 
-METRICS = ["hss", "crpss", "auc", "f1sev"]
 POOL_NPZ = "data/processed/preprocessed_data_seq_len_6_pool1.npz"
 
 
-def pooled_climo(npz_path):
+def npz_train_climo(npz_path):
     d = np.load(npz_path)
-    y = d["y"][d["train_idx"]]
-    v = y[y >= 0]
-    r = np.bincount(v, minlength=3) / v.size   # [SEV, MOD, ND]
-    return torch.tensor(r, dtype=torch.float32)
+    y = torch.from_numpy(d["y"][d["train_idx"]].astype(np.int64))
+    return empirical_class_probs(y)
+
+
+def crpss_cols(res, train_climo):
+    """CRPSS vs train-climo and vs test-climo (test = empirical rates of this world's
+    test targets) from the calibrated logits already collected by eval_ckpt."""
+    tlog, ttgt = res["_tlog_cal"], res["_ttgt"]
+    test_climo = empirical_class_probs(ttgt)
+    return {
+        "crpss_trainclimo": round(crpss(tlog, ttgt, climo=train_climo), 4),
+        "crpss_testclimo":  round(crpss(tlog, ttgt, climo=test_climo), 4),
+        "test_climo": [round(float(x), 4) for x in test_climo],
+    }
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--crpss_climo", choices=["train", "test", "both"], default="both")
+    args = ap.parse_args()
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Device: {device}\n", flush=True)
     t0 = time.time()
 
-    orig_climo = M.CLIMO_PROBS.clone()
-    pool_climo = pooled_climo(POOL_NPZ)
-    print(f"orig train climo [SEV,MOD,ND] = {[round(float(x),4) for x in orig_climo]}")
-    print(f"pool train climo [SEV,MOD,ND] = {[round(float(x),4) for x in pool_climo]}\n", flush=True)
+    orig_train_climo = CLIMO_PROBS.clone()                # hardcoded = orig train rates
+    pool_train_climo = npz_train_climo(POOL_NPZ)          # pooled train rates
+    print(f"orig train climo [SEV,MOD,ND] = {[round(float(x),4) for x in orig_train_climo]}")
+    print(f"pool train climo [SEV,MOD,ND] = {[round(float(x),4) for x in pool_train_climo]}\n", flush=True)
 
-    out = {"orig_climo": [float(x) for x in orig_climo],
-           "pool_climo": [float(x) for x in pool_climo],
+    out = {"crpss_climo_mode": args.crpss_climo,
+           "orig_train_climo": [float(x) for x in orig_train_climo],
+           "pool_train_climo": [float(x) for x in pool_train_climo],
            "abl_bar_origlabels": {}, "pool1_poollabels": {}}
 
-    # ---- abl_bar (ORIGINAL labels, ORIGINAL climo) ----
-    print("=== abl_bar (seed 42, original labels) ===", flush=True)
-    M.CLIMO_PROBS = orig_climo
-    bar = {}
-    for L in LEADS:
-        r = eval_ckpt(f"abl_bar_lead{L}", device)
-        bar[L] = r
-        out["abl_bar_origlabels"][L] = r
-        print(f"  L{L}: {r}", flush=True)
+    worlds = [
+        ("abl_bar", "abl_bar_origlabels", orig_train_climo, "original labels"),
+        ("pool1",   "pool1_poollabels",   pool_train_climo, "pooled labels"),
+    ]
+    store = {}
+    for prefix, key, train_climo, desc in worlds:
+        print(f"=== {prefix} (seed 42, {desc}) ===", flush=True)
+        store[prefix] = {}
+        for L in LEADS:
+            r = eval_ckpt(f"{prefix}_lead{L}", device, return_arrays=True)
+            if r is None:
+                print(f"  L{L}: missing — skipped", flush=True)
+                store[prefix][L] = None
+                continue
+            c = crpss_cols(r, train_climo)
+            rec = {"T": r["T"], "hss": r["hss"], "auc": r["auc"], "f1sev": r["f1sev"], **c}
+            store[prefix][L] = rec
+            out[key][L] = rec
+            print(f"  L{L}: hss={rec['hss']:.4f}  auc={rec['auc']:.4f}  "
+                  f"CRPSS[train={rec['crpss_trainclimo']:+.4f}  test={rec['crpss_testclimo']:+.4f}]  "
+                  f"(test rates {c['test_climo']})", flush=True)
+        print(flush=True)
 
-    # ---- pool1 (POOLED labels, POOLED climo for CRPSS) ----
-    print("\n=== pool1 (seed 42, pooled labels; CRPSS vs pooled climo) ===", flush=True)
-    M.CLIMO_PROBS = pool_climo
-    pool = {}
-    for L in LEADS:
-        r = eval_ckpt(f"pool1_lead{L}", device)
-        pool[L] = r
-        out["pool1_poollabels"][L] = r
-        if r is None:
-            print(f"  L{L}: missing — skipped", flush=True)
-            continue
-        # "Δ" here = skill-level difference across label worlds, NOT a gate delta.
-        # HSS/AUC are climo-free → directly comparable. CRPSS uses each world's own climo.
-        if bar[L]:
-            d = {k: round(r[k] - bar[L][k], 4) for k in METRICS}
-            print(f"  L{L}: " + "  ".join(
-                f"{k}={r[k]:.4f}(vs_bar{d[k]:+.4f})" for k in METRICS), flush=True)
-    M.CLIMO_PROBS = orig_climo  # restore
+    bar, pool = store["abl_bar"], store["pool1"]
 
     # ---- robustness read ----
-    print("\n" + "=" * 84)
-    print("ROBUSTNESS READ (NOT a gate — pooled target is rarer; cross-world levels)")
+    print("=" * 92)
+    print("ROBUSTNESS READ (NOT a gate — pooled target is rarer; cross-world skill levels)")
     print("  ceiling holds  -> HSS/AUC similar level + same L1>L2>L3 shape (label noise NOT the cap)")
     print("  noise-limited  -> pooled HSS/AUC jump materially above original")
-    print("=" * 84)
-    if all(pool.get(L) for L in LEADS):
-        print("  clean (climo-free) metrics, original-labels vs pooled-labels:")
+    print("=" * 92)
+    if all(bar.get(L) and pool.get(L) for L in LEADS):
+        print("  climo-free (HSS/AUC) — original-labels -> pooled-labels:")
         for met in ("hss", "auc"):
-            line = "  ".join(f"L{L} {bar[L][met]:.3f}->{pool[L][met]:.3f}" for L in LEADS)
-            print(f"    {met.upper():4s}: {line}")
-        print("  CRPSS (each world's own climo):")
-        print("    " + "  ".join(f"L{L} {bar[L]['crpss']:.3f}->{pool[L]['crpss']:.3f}" for L in LEADS))
+            print(f"    {met.upper():4s}: " +
+                  "   ".join(f"L{L} {bar[L][met]:.3f}->{pool[L][met]:.3f}" for L in LEADS))
+        print("\n  CRPSS both references (col = world's own train-climo / test-climo):")
+        hdr = "    {:6s} {:>22s} {:>22s} {:>22s}".format("world", "L1", "L2", "L3")
+        print(hdr)
+        for prefix, st in (("orig", bar), ("pool", pool)):
+            cells = []
+            for L in LEADS:
+                if args.crpss_climo == "train":
+                    cells.append(f"{st[L]['crpss_trainclimo']:+.3f}")
+                elif args.crpss_climo == "test":
+                    cells.append(f"{st[L]['crpss_testclimo']:+.3f}")
+                else:
+                    cells.append(f"tr{st[L]['crpss_trainclimo']:+.3f}/te{st[L]['crpss_testclimo']:+.3f}")
+            print("    {:6s} {:>22s} {:>22s} {:>22s}".format(prefix, *cells))
     else:
-        print("  INCOMPLETE — missing pool1 checkpoints")
+        print("  INCOMPLETE — missing checkpoints")
         out["verdict"] = "INCOMPLETE"
 
     os.makedirs("experiments", exist_ok=True)
+    # arrays are not JSON-serialisable; they were only needed transiently
     with open("experiments/eval_pool_pilots.json", "w") as f:
         json.dump(out, f, indent=2)
     print(f"\nelapsed={round((time.time()-t0)/60,1)}min  saved -> experiments/eval_pool_pilots.json",
