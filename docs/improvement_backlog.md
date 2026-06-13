@@ -127,12 +127,21 @@
 - **Cost:** NPZ rebuild + full 15-job retrain. **Verdict:** internal consistency + reviewer
   defensibility, not delta-vs-bar.
 
-### 2.3 multi-timescale accumulation channels (SPI/SPEI-style 3/6/12-mo)  [prior: low-moderate]
+### 2.3 multi-timescale accumulation channels (SPI/SPEI-style 3/6/12-mo)  [CLOSED 2026-06-13 — FAIL gate]
 - **What/why:** only untried route to >6-month memory (seq_len 9/12 within noise; raw lags are a
   weak encoding at N_eff≈68). IOD/ENSO precursor info lives at 6–12 months.
 - **How:** precompute standardized 3/6/12-month accumulations of rainfall and P−PET (z-scored on
-  train) → 3–6 channels via the `--*_file` dataset hook. 6 pilot jobs.
-- **Cost:** 1 precompute + 6 pilots. **Verdict:** pilot gate then strict criterion.
+  train) → 6 channels (in_ch 31→37) via the `--multiscale_file` dataset hook. `precompute_multiscale.py`.
+- **RESULT (seed-42 pilots, jobs 50572-74, eval 50577, branch `exp/multiscale-channels`):** FAIL gate
+  — L1 clean (ΔHSS +0.013, ΔCRPSS +0.022, ΔAUC +0.003) but **L3 collapses: ΔCRPSS −0.199, ΔAUC −0.052**
+  (L2 mixed: ΔAUC +0.016 but ΔCRPSS −0.015). AUC is calibration-invariant → the −0.052 L3 AUC is a
+  genuine discrimination loss, the **worst L3 hit of any lever tried**. This is the N_eff≈68
+  overfitting risk realized: 6 extra channels destroy skill at the longest lead where signal is
+  weakest. Same L1-up/L3-down shape as every lever, most severe variant. NOT cherry-picked — the
+  feature actively harms (not a neutral/Pareto addition); `--multiscale_file` + `precompute_multiscale.py`
+  + `eval_multiscale_pilots.py` left on branch as the record. **All gate-judged channel-addition
+  levers (2.1, 2.3) now CLOSED; the only remaining same-target information-adding lever is Tier 3 /
+  3.1. 2.2 stays open but redefines the target (v2 decision, not gate-comparable); 1.4 deprioritized.**
 
 ## Tier 3 — problem-redefining (future work / next project)
 
