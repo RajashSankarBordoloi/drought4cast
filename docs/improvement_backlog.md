@@ -117,15 +117,26 @@
   Paper note: cite IceNet trend-channel as tried (closest analogue), gains within measurement
   floor. Feature (`--smp_trend_file` + precompute) cherry-picked to master.
 
-### 2.2 SMP label denoising (±1-month percentile pooling)  [prior: unknown; redefines target]
+### 2.2 SMP label denoising (±1-month percentile pooling)  [IN PROGRESS 2026-06-13 — robustness check, branch `exp/label-pooling`]
 - **What/why:** percentiles ranked against ~29 train samples/month → resolution 0.034; SEV
   (<0.10) = bottom ~3 samples — label noise on the class that matters. Pooling months m−1..m+1
-  triples the reference sample.
+  triples the reference sample. (NB: realized train SEV 6.9% = exactly 2/29 — the quantization.)
 - **How:** preprocess.py Step 4: `train_m_idx` from `months_all ∈ {m-1,m,m+1}` (mod 12). Rebuild
   NPZ under a NEW name; retrain bar + ENS-cal on the new labels. NOTE: changes the target —
   results not comparable to v1 numbers; this is a v2/revision decision.
 - **Cost:** NPZ rebuild + full 15-job retrain. **Verdict:** internal consistency + reviewer
   defensibility, not delta-vs-bar.
+- **STATUS (2026-06-13, branch `exp/label-pooling`):** reframed as a ROBUSTNESS CHECK of the
+  data-ceiling thesis (does skill survive a defensibly-denoised label?). Pooling env-gated in
+  preprocess.py (`LABEL_POOL_MONTHS`, default 0 = v1 target exactly; leakage-safe, train-only
+  reference). Pooled NPZ `preprocessed_data_seq_len_6_pool1.npz` built — ±1mo pooling HALVES test
+  SEV 3.4%→1.8% (denoise + prevalence shift, 7.7% test labels changed). Seed-42 pilots
+  `pool1_lead{L}` (jobs 50580-82) RUNNING. Eval = `scripts/eval_pool_pilots.py` (climo-free HSS/AUC
+  cross-world + CRPSS both climos; NOT a gate). Verdict pending.
+- **Spun out (DONE): CRPSS climatology-reference toggle.** Verified hardcoded `CLIMO_PROBS` correct
+  (=train rates, no published number affected). Train-vs-test reference flatters CRPSS — deployed
+  ENS-cal under test-climo: L1 0.382→0.281, L2 0.203→0.074, L3 0.139→−0.002 (methods sensitivity,
+  not a bug). `metrics.crpss(...,climo=)` + `scripts/ensemble_crpss_climo.py` (offline headline).
 
 ### 2.3 multi-timescale accumulation channels (SPI/SPEI-style 3/6/12-mo)  [prior: low-moderate]
 - **What/why:** only untried route to >6-month memory (seq_len 9/12 within noise; raw lags are a
