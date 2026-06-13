@@ -83,3 +83,25 @@ def test_recompute_v_tier_psev_std_from_npz():
     out = _recompute_for(row)
     for k, c in row["metrics"].items():
         assert out[k] is not None and abs(out[k] - c) <= 1e-3, f"{k}: {out[k]} vs {c}"
+
+
+import numpy as np
+
+
+@pytest.mark.parametrize("lead", [1, 2, 3])
+def test_npz_exposes_reliability_fields(lead):
+    # Figure regen (Task 6) reads the deployed npz, not a checkpoint forward pass:
+    # probs_sev (calibrated ENS) vs (true_class==0) over land must be well-formed.
+    d = np.load(f"predictions_mamba_dual_lead{lead}.npz", allow_pickle=True)
+    p = d["probs_sev"][:, d["mask"]].ravel()
+    assert p.size > 0 and p.min() >= 0.0 and p.max() <= 1.0
+    lbl = (d["true_class"][:, d["mask"]] == 0)
+    assert lbl.shape == d["probs_sev"][:, d["mask"]].shape  # aligned land pixels
+
+
+@pytest.mark.parametrize("lead", [1, 2, 3])
+def test_npz_exposes_spatial_fields(lead):
+    # spatial_skill_maps needs deployed pred_class + true_class for per-pixel HSS.
+    d = np.load(f"predictions_mamba_dual_lead{lead}.npz", allow_pickle=True)
+    assert set(np.unique(d["pred_class"][:, d["mask"]])) <= {0, 1, 2}
+    assert set(np.unique(d["true_class"][:, d["mask"]])) <= {0, 1, 2}
