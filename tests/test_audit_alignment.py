@@ -36,3 +36,10 @@ def test_npz_recompute_matches_published_crpss(lead, crpss_cited):
     from scripts.audit_recompute import recompute_h_tier
     m = recompute_h_tier(lead)
     assert abs(m["crpss"] - crpss_cited) <= 1e-3, f"L{lead} crpss {m['crpss']} vs {crpss_cited}"
+
+
+def test_verdict_logic():
+    from scripts.audit_alignment import verdict
+    assert verdict(0.3820, 0.382, tier="H") == "ALIGNED"     # within 1e-3
+    assert verdict(0.300, 0.382, tier="H") == "STALE"        # outside tol
+    assert verdict(None, 0.382, tier="A") == "UNVERIFIABLE"  # no recomputed value
