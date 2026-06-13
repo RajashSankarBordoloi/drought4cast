@@ -2,6 +2,7 @@
 from __future__ import annotations
 import sys, os, re
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import pytest
 import yaml
 
 CITED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "alignment_audit", "cited_values.yaml")
@@ -28,3 +29,10 @@ def test_cited_values_schema():
         for k, v in r["metrics"].items():
             assert isinstance(v, (int, float)), f"{r['artifact']}:{k} not numeric"
             assert re.match(r"^[a-z0-9_]+_l[123]$", k), f"{r['artifact']}:{k} not <name>_l<lead>"
+
+
+@pytest.mark.parametrize("lead,crpss_cited", [(1, 0.382), (2, 0.203), (3, 0.139)])
+def test_npz_recompute_matches_published_crpss(lead, crpss_cited):
+    from scripts.audit_recompute import recompute_h_tier
+    m = recompute_h_tier(lead)
+    assert abs(m["crpss"] - crpss_cited) <= 1e-3, f"L{lead} crpss {m['crpss']} vs {crpss_cited}"
