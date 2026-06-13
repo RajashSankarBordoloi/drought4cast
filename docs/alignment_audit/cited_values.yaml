@@ -1,0 +1,64 @@
+# Claimed values currently asserted in the paper, with source pointers.
+# tier: H=ENS-cal headline, A=per-seed BAR5 ablation bar, V=seed variance, X=appendix
+# metrics keys use lead suffixes (e.g. hss_l1). recomputed against the tier's canonical source.
+- artifact: experiments/eval_ensemble_5seed.json
+  tier: H
+  source_script: scripts/eval_ensemble_5seed.py
+  input: predictions_mamba_dual_lead{1,2,3}.npz
+  source_ref: "results notes §5-seed PROB-MEAN ENSEMBLE (ens_cal)"
+  metrics:
+    crpss_l1: 0.382
+    crpss_l2: 0.203
+    crpss_l3: 0.139
+    hss_l1: 0.455
+    hss_l2: 0.279
+    hss_l3: 0.181
+    auc_l1: 0.934   # full-test P(SEV) AUC — NOT onset-vs-control AUC
+    auc_l2: 0.841
+    auc_l3: 0.798
+    f1sev_l1: 0.491
+    f1sev_l2: 0.293
+    f1sev_l3: 0.188
+
+- artifact: baselines_comparison_row_mamba_dual
+  tier: H
+  source_script: scripts/eval_ensemble_5seed.py
+  input: predictions_mamba_dual_lead{1,2,3}.npz
+  source_ref: "results notes §Baselines (test set) — mamba_dual (5-seed) row"
+  metrics:
+    hss_l1: 0.449   # NOTE: currently per-seed; policy says headline table should be ENS-cal (0.455/0.279/0.181)
+    hss_l2: 0.272
+    hss_l3: 0.178
+
+- artifact: elevated_risk_onset_auc
+  tier: A
+  source_script: eval/eval_elevated_risk.py
+  input: per-seed calibrated path (eval_thr_calibrated.py is the trusted reproducer)
+  source_ref: "results notes §5-seed×3-lead elevated-risk — AUC column (onset-vs-control)"
+  metrics:
+    onset_auc_l1: 0.892
+    onset_auc_l2: 0.851
+    onset_auc_l3: 0.805
+
+- artifact: bar5_per_seed
+  tier: A
+  source_script: scripts/eval_ablations_test.py
+  input: hardcoded BAR5 constants
+  source_ref: "scripts/eval_ablations_test.py:53 BAR5 dict"
+  metrics:
+    hss_l1: 0.4488
+    hss_l2: 0.2721
+    hss_l3: 0.1780
+    crpss_l1: 0.3697
+    crpss_l2: 0.181
+    crpss_l3: 0.109
+
+- artifact: ensemble_uncertainty_std
+  tier: V
+  source_script: scripts/eval_ensemble_5seed.py
+  input: ensemble_uncertainty_lead{1,2,3}.npz
+  source_ref: "results notes §Ensemble uncertainty — mean std(P(SEV))"
+  metrics:
+    psev_std_l1: 0.010
+    psev_std_l2: 0.014
+    psev_std_l3: 0.017
