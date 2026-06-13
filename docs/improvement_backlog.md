@@ -25,6 +25,16 @@
 4. Calibrate-then-average (raw-prob ensembling collapses CRPSS at L2/L3). Production checkpoints
    predate `cascade_head` → `strict=False` + assert only cascade_head keys missing.
 5. One experiment per branch (`exp/<name>`), `--exp_tag` always, single-seed pilot before 5-seed.
+6. **Combinations don't escape the frontier (3 negatives: ib13, STS-full, train+val×trend).** The
+   one *motivated* combo — train+val (1.3, lead-consistent CRPSS / HSS pays) × trend channel
+   (2.1b, HSS up / CRPSS sub-noise), chosen for complementary failure modes (branch
+   `exp/trainval-trend-combo`, jobs 50568-70, eval 50571, 2026-06-13) — confirmed the rule: the
+   complementarity is real but lead-dependent (L1 clean ΔHSS +0.011/ΔCRPSS +0.017; L2 CRPSS
+   stacks to +0.102 with HSS only −0.011) and FAILS at L3 (ΔHSS −0.058, **ΔAUC −0.024**). The L3
+   AUC loss is the tell: AUC is calibration-invariant, so it's genuine discrimination decay, and
+   it ≈ stacks each lever's own small L3 AUC ding (trend −0.017 + train+val −0.009). Regressions
+   compound exactly like the CRPSS gains. A lever cannot repair a failure mode the partner lever
+   shares. Don't re-run combinations expecting a frontier break.
 
 ---
 
