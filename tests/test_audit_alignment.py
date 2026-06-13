@@ -105,3 +105,14 @@ def test_npz_exposes_spatial_fields(lead):
     d = np.load(f"predictions_mamba_dual_lead{lead}.npz", allow_pickle=True)
     assert set(np.unique(d["pred_class"][:, d["mask"]])) <= {0, 1, 2}
     assert set(np.unique(d["true_class"][:, d["mask"]])) <= {0, 1, 2}
+
+
+def test_ensemble_elevated_risk_matches_cal_ensemble_anchor():
+    # Known-answer: the ENS-cal elevated-risk recompute's full-test recall/FAR@0.20
+    # from the npz must reproduce the cal_ensemble row already in
+    # experiments/eval_thr_calibrated.json (proves npz P(SEV) == deployed ENS-cal).
+    from scripts.eval_elevated_risk_ensemble import full_test_threshold_metrics
+    m = full_test_threshold_metrics(1)[0.20]
+    assert abs(m["recall"] - 0.6459) <= 1e-3, m
+    assert abs(m["far"] - 0.0419) <= 1e-3, m
+    assert abs(m["prec"] - 0.3533) <= 1e-3, m
