@@ -20,13 +20,20 @@
     f1sev_l2: 0.293
     f1sev_l3: 0.188
 
+# RELABELLED 2026-06-13 H->A (user-approved): the baselines table compares
+# single-run models (Climatology/Persistence/XGBoost/ConvLSTM — ConvLSTM has only
+# seed42 on disk), so the mamba_dual row is reported PER-SEED for an apples-to-apples
+# comparison, NOT the 5-seed ENS-cal ensemble. The deployed headline model (ENS-cal,
+# HSS 0.455/0.279/0.181) lives in the dedicated headline/ensemble table (tier H above).
+# Methods note for the paper: state this single-run-vs-single-run framing in the
+# baselines table caption. Values verify against the BAR5 per-seed constants.
 - artifact: baselines_comparison_row_mamba_dual
-  tier: H
-  source_script: scripts/eval_ensemble_5seed.py
-  input: predictions_mamba_dual_lead{1,2,3}.npz
-  source_ref: "results notes §Baselines (test set) — mamba_dual (5-seed) row"
+  tier: A
+  source_script: scripts/eval_ablations_test.py
+  input: hardcoded BAR5 constants (per-seed HSS)
+  source_ref: "results notes §Baselines (test set) — mamba_dual (5-seed) row [per-seed; caption must say single-run-vs-single-run]"
   metrics:
-    hss_l1: 0.449   # NOTE: currently per-seed; policy says headline table should be ENS-cal (0.455/0.279/0.181)
+    hss_l1: 0.449
     hss_l2: 0.272
     hss_l3: 0.178
 
@@ -56,7 +63,7 @@
 - artifact: ensemble_uncertainty_std
   tier: V
   source_script: scripts/eval_ensemble_5seed.py
-  input: ensemble_uncertainty_lead{1,2,3}.npz
+  input: experiments/ensemble_uncertainty_lead{1,2,3}.npz
   source_ref: "results notes §Ensemble uncertainty — mean std(P(SEV))"
   metrics:
     psev_std_l1: 0.010
