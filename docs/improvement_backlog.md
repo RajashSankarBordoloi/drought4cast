@@ -117,7 +117,7 @@
   Paper note: cite IceNet trend-channel as tried (closest analogue), gains within measurement
   floor. Feature (`--smp_trend_file` + precompute) cherry-picked to master.
 
-### 2.2 SMP label denoising (±1-month percentile pooling)  [IN PROGRESS 2026-06-13 — robustness check, branch `exp/label-pooling`]
+### 2.2 SMP label denoising (±1-month percentile pooling)  [CLOSED 2026-06-13 — robustness check: CEILING HOLDS (confirms thesis); pooled-target = documented v2 lever, NO 5-seed; branch `exp/label-pooling`]
 - **What/why:** percentiles ranked against ~29 train samples/month → resolution 0.034; SEV
   (<0.10) = bottom ~3 samples — label noise on the class that matters. Pooling months m−1..m+1
   triples the reference sample. (NB: realized train SEV 6.9% = exactly 2/29 — the quantization.)
@@ -131,12 +131,28 @@
   preprocess.py (`LABEL_POOL_MONTHS`, default 0 = v1 target exactly; leakage-safe, train-only
   reference). Pooled NPZ `preprocessed_data_seq_len_6_pool1.npz` built — ±1mo pooling HALVES test
   SEV 3.4%→1.8% (denoise + prevalence shift, 7.7% test labels changed). Seed-42 pilots
-  `pool1_lead{L}` (jobs 50580-82) RUNNING. Eval = `scripts/eval_pool_pilots.py` (climo-free HSS/AUC
-  cross-world + CRPSS both climos; NOT a gate). Verdict pending.
-- **Spun out (DONE): CRPSS climatology-reference toggle.** Verified hardcoded `CLIMO_PROBS` correct
-  (=train rates, no published number affected). Train-vs-test reference flatters CRPSS — deployed
-  ENS-cal under test-climo: L1 0.382→0.281, L2 0.203→0.074, L3 0.139→−0.002 (methods sensitivity,
-  not a bug). `metrics.crpss(...,climo=)` + `scripts/ensemble_crpss_climo.py` (offline headline).
+  `pool1_lead{L}` (jobs 50580-82) + eval job 50676 (`scripts/eval_pool_pilots.py` — MUST run on a
+  GPU node; mamba_ssm selective_scan is CUDA-only).
+- **VERDICT (2026-06-13): CEILING HOLDS — confirms the data-ceiling thesis.** Cross-world climo-free
+  orig→pooled: HSS L1 0.440→0.495 / L2 0.266→0.301 / **L3 0.184→0.178 (−0.006)**; AUC L1 0.929→0.962
+  / L2 0.819→0.894 / **L3 0.803→0.815 (+0.012)**. The L1>L2>L3 degradation shape is preserved in both
+  worlds; at L3 (the binding, weakest-signal lead) pooling buys essentially nothing → the long-lead
+  floor is signal/data-limited, NOT label-noise-limited. The short-lead lift (L2 AUC +0.075, L1 HSS
+  +0.055) shows label quantization is a MODEST *secondary* cap where signal exists, but it is partly
+  mechanical (pooling halves the SEV rate → a rarer/cleaner positive class is inherently easier to
+  discriminate; it is a redefined target, not apples-to-apples). CRPSS both refs (own-world train/
+  test climo): orig L1 +0.359/+0.254, L2 +0.145/+0.007, L3 +0.162/+0.025; pool L1 +0.421/+0.308, L2
+  +0.298/+0.164, L3 +0.203/+0.050.
+- **DECISION: NO pooled 5-seed.** The diagnostic question is answered; pooling redefines the target
+  so the result cannot merge to v1 (a 5-seed would burn ~15 jobs scoring a v2 target). Pooled-target
+  stays a *documented v2 revision lever* (short-lead denoising helps; long-lead ceiling unchanged).
+  Nothing merged from the branch except the toggle below; branch is the record.
+- **Spun out (DONE, CHERRY-PICKED to master `7546238`): CRPSS climatology-reference toggle.** Verified
+  hardcoded `CLIMO_PROBS` correct (=train rates, no published number affected). Train-vs-test reference
+  flatters CRPSS — deployed ENS-cal under test-climo: L1 0.382→0.281, L2 0.203→0.074, L3 0.139→−0.002
+  (methods sensitivity, not a bug). `metrics.crpss(...,climo=)` (backward-compatible default) +
+  `empirical_class_probs()` + `scripts/ensemble_crpss_climo.py` (offline headline) — gives the paper's
+  CRPS/CRPSS sensitivity row regardless of 2.2.
 
 ### 2.3 multi-timescale accumulation channels (SPI/SPEI-style 3/6/12-mo)  [prior: low-moderate]
 - **What/why:** only untried route to >6-month memory (seq_len 9/12 within noise; raw lags are a
