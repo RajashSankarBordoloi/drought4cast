@@ -52,9 +52,11 @@ def _recompute_for(row: dict) -> dict:
     is_headline_ens = artifact == "experiments/eval_ensemble_5seed.json"
     is_bar5 = artifact in _BAR5_ARTIFACTS
     is_psev_std = artifact == "ensemble_uncertainty_std"
+    is_onset_ens = artifact == "elevated_risk_onset_auc_ensemble"
     bar5 = None
     out = {}
     htier_cache = {}
+    onset_cache = {}
     for key, _cited in row["metrics"].items():
         rec = None
         if "_l" in key:
@@ -70,6 +72,14 @@ def _recompute_for(row: dict) -> dict:
                 rec = bar5[lead][_BAR5_NAME[name]][0]
             elif is_psev_std and name == "psev_std":
                 rec = recompute_psev_std(lead)
+            elif is_onset_ens and name == "onset_auc":
+                if not onset_cache:
+                    import json
+                    from scripts.eval_elevated_risk_ensemble import evaluate  # lazy
+                    onset_cache["on"] = json.load(open("onset_eval_pairs.json"))
+                    onset_cache["ct"] = json.load(open("non_onset_eval_pairs.json"))
+                    onset_cache["fn"] = evaluate
+                rec = onset_cache["fn"](lead, onset_cache["on"], onset_cache["ct"])["auc"]
         out[key] = rec
     return out
 
