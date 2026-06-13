@@ -30,7 +30,8 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from training.metrics import crpss, empirical_class_probs, CLIMO_PROBS  # noqa: E402
+from training.metrics import (  # noqa: E402
+    _ordinal_crps, _valid_pixels, empirical_class_probs, CLIMO_PROBS)
 
 LEADS = [1, 2, 3]
 PUBLISHED = {1: 0.382, 2: 0.203, 3: 0.139}   # ENS-cal CRPSS (train-climo), the results notes
@@ -46,26 +47,38 @@ def load_logits_targets(lead):
 
 
 def main():
-    out = {"train_climo": [float(x) for x in CLIMO_PROBS], "leads": {}}
-    print("ENS-cal (deployed 5-seed calibrated ensemble) — CRPSS sensitivity to reference climatology")
-    print("=" * 90)
-    print(f"{'Lead':>4s} {'train-climo':>12s} {'(published)':>12s} {'test-climo':>12s} "
-          f"{'Δ':>8s}  {'test rates [SEV,MOD,ND]':>28s}")
+    out = {"train_climo": [float(x) for x in CLIMO_PROBS],
+           "crps_note": "mean ordinal CRPS over valid test pixels; K=3 ordinal, range [0,2], lower=better",
+           "leads": {}}
+    print("ENS-cal (deployed 5-seed calibrated ensemble) — raw CRPS + CRPSS sensitivity to reference climatology")
+    print("=" * 104)
+    print(f"{'Lead':>4s} | {'CRPS_model':>10s} {'CRPS_clim_tr':>12s} {'CRPS_clim_te':>12s} | "
+          f"{'CRPSS_tr':>9s} {'(pub)':>7s} {'CRPSS_te':>9s} {'Δ':>8s}")
     for L in LEADS:
         logits, tgt = load_logits_targets(L)
-        cr_tr = crpss(logits, tgt)                      # default = train CLIMO_PROBS
+        probs_v, t = _valid_pixels(logits, tgt)
+        V = t.numel()
         te_climo = empirical_class_probs(tgt)
-        cr_te = crpss(logits, tgt, climo=te_climo)
+        crps_model = _ordinal_crps(probs_v, t)
+        crps_clim_tr = _ordinal_crps(CLIMO_PROBS.unsqueeze(0).expand(V, -1), t)
+        crps_clim_te = _ordinal_crps(te_climo.unsqueeze(0).expand(V, -1), t)
+        cr_tr = 1.0 - crps_model / crps_clim_tr
+        cr_te = 1.0 - crps_model / crps_clim_te
         out["leads"][L] = {
+            "crps_model": round(crps_model, 5),
+            "crps_climo_train": round(crps_clim_tr, 5),
+            "crps_climo_test": round(crps_clim_te, 5),
             "crpss_trainclimo": round(cr_tr, 4),
             "crpss_testclimo": round(cr_te, 4),
             "delta": round(cr_te - cr_tr, 4),
             "published_trainclimo": PUBLISHED[L],
             "test_climo": [round(float(x), 4) for x in te_climo],
+            "n_valid_px": int(V),
         }
-        print(f"{L:>4d} {cr_tr:>12.4f} {PUBLISHED[L]:>12.3f} {cr_te:>12.4f} "
-              f"{cr_te-cr_tr:>+8.4f}  {str([round(float(x),3) for x in te_climo]):>28s}")
-    print("=" * 90)
+        print(f"{L:>4d} | {crps_model:>10.5f} {crps_clim_tr:>12.5f} {crps_clim_te:>12.5f} | "
+              f"{cr_tr:>+9.4f} {PUBLISHED[L]:>7.3f} {cr_te:>+9.4f} {cr_te-cr_tr:>+8.4f}")
+    print("=" * 104)
+    print("CRPS = raw score (numerator); CRPSS = 1 - CRPS_model/CRPS_climo.")
     print("train-climo = published/operational reference; test-climo = oracle sensitivity bound.")
 
     os.makedirs("experiments", exist_ok=True)
