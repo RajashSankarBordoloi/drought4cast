@@ -37,7 +37,18 @@ RAW_DIR   = _DATA_DIR / "raw"
 PROC_DIR  = _DATA_DIR / "processed"
 DATA_PATH = RAW_DIR  / "Data_Predictors_025_1981_2022_GLEAM_SM_MJO_daily_sum_rainfall.nc"
 MASK_PATH = RAW_DIR  / "IMD_Rainfall_Grid_Index.mat"
-OUT_PATH  = PROC_DIR / "preprocessed_data_seq_len_6.npz"
+
+# backlog 2.2 — SMP label denoising via ±N-month percentile pooling (robustness check).
+# LABEL_POOL_MONTHS=0 (default) reproduces the v1 target EXACTLY. When >0, the per-month
+# percentile reference CDF pools TRAIN samples from months {m-N .. m+N} (mod 12), tripling
+# the ~29-sample reference at N=1. Reference stays train-only → leakage-safe. Pooled output
+# goes to a DISTINCT name so the v1 NPZ is never overwritten (target redefined → v2, not
+# delta-vs-bar comparable).
+LABEL_POOL_MONTHS = int(os.environ.get("LABEL_POOL_MONTHS", "0"))
+if LABEL_POOL_MONTHS > 0:
+    OUT_PATH = PROC_DIR / f"preprocessed_data_seq_len_6_pool{LABEL_POOL_MONTHS}.npz"
+else:
+    OUT_PATH = PROC_DIR / "preprocessed_data_seq_len_6.npz"
 
 DATA_START = "1981-06-30"
 DATA_END   = "2022-05-31"
@@ -200,12 +211,18 @@ print(f"  Test : {len(test_idx)} steps  "
       f"({times[test_idx[0]].strftime('%Y-%m')} -> {times[test_idx[-1]].strftime('%Y-%m')})")
 
 # ── STEP 4: COMPUTE SMP TARGET ────────────────────────────────
-print("[4/8] Computing SMP and 3-class target...")
+print(f"[4/8] Computing SMP and 3-class target...  (label pooling ±{LABEL_POOL_MONTHS} month)")
 sm_r = sm_full[:, mask_refined]   # (T, N_pix)
 
 SMP = np.full_like(sm_r, np.nan, dtype=np.float32)
 for m in range(1, 13):
-    train_m_idx = np.where(train_mask & (months_all == m))[0]
+    # Query times are always exactly month m; only the TRAIN reference distribution is pooled.
+    if LABEL_POOL_MONTHS > 0:
+        ref_months  = [((m - 1 + d) % 12) + 1
+                       for d in range(-LABEL_POOL_MONTHS, LABEL_POOL_MONTHS + 1)]
+        train_m_idx = np.where(train_mask & np.isin(months_all, ref_months))[0]
+    else:
+        train_m_idx = np.where(train_mask & (months_all == m))[0]
     all_m_idx   = np.where(months_all == m)[0]
     sm_train_m  = sm_r[train_m_idx, :]
     n_train_m   = len(train_m_idx)
