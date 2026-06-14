@@ -21,7 +21,8 @@ from matplotlib.patches import Patch
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(BASE, "experiments")
-DATES = ["Nov 2016", "Dec 2016", "Jan 2017", "Oct 2018", "Nov 2018", "Jun 2019"]
+DATES = ["Nov 2016", "Dec 2016", "Jan 2017", "Oct 2018", "Nov 2018",
+         "Dec 2018", "Jan 2019", "Feb 2019", "Mar 2019", "Jun 2019"]
 THR = 0.2
 
 CLS_CMAP = ListedColormap(["#a50f15", "#fd8d3c", "#fee8c8"])   # SEV, MOD, ND
