@@ -58,3 +58,22 @@ def test_get_input_slabs_real():
 def test_parse_input_range_rejects_garbage():
     with pytest.raises(ValueError):
         va.parse_input_range("not a range")
+
+
+PRED1 = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                     "predictions_mamba_dual_lead1.npz")
+
+@pytest.mark.skipif(not os.path.exists(PRED1), reason="prediction npz absent")
+def test_get_output_slabs_real():
+    outs = va.get_output_slabs("Feb 2018 – Jul 2018")
+    assert set(outs.keys()) == {1, 2, 3}
+    assert outs[1]["target"] == "Aug 2018"
+    assert outs[2]["target"] == "Sep 2018"
+    assert outs[3]["target"] == "Oct 2018"
+    for L in (1, 2, 3):
+        for cls in ("sev", "mod", "nd"):
+            img = outs[L][cls]
+            assert img.shape == (129, 135)
+        # P(SEV) is a probability over land
+        m = outs[L]["mask"]
+        assert (outs[L]["sev"][m] >= 0).all() and (outs[L]["sev"][m] <= 1).all()
