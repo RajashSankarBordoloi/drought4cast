@@ -25,6 +25,7 @@ PREP_NPZ = os.path.join(BASE, "data/processed/preprocessed_data_seq_len_6.npz")
 _MONTHS = {m: i + 1 for i, m in enumerate(
     ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])}
+_MONTH_NAMES = {v: k for k, v in _MONTHS.items()}   # 1->'Jan', ... 12->'Dec'
 
 
 def parse_input_range(s: str) -> tuple[int, int]:
@@ -101,7 +102,38 @@ def get_input_slabs(npz_path, end_yyyymm, channels):
             raise ValueError(f"unknown channel {name!r}")
 
     yr, mo = end_yyyymm // 100, end_yyyymm % 100
-    front_label = f"{[k for k, v in _MONTHS.items() if v == mo][0]} {yr}"
+    if mo not in _MONTH_NAMES:
+        raise ValueError(f"Invalid month {mo} from end_yyyymm={end_yyyymm}")
+    front_label = f"{_MONTH_NAMES[mo]} {yr}"
     meta = {"mask": mask, "lats": d["lats"], "lons": d["lons"],
             "front_label": front_label, "scalars": scalars, "time_index": ti}
     return slabs, meta
+
+
+def _masked_prob(arr2d, mask):
+    out = np.full(arr2d.shape, np.nan, dtype=float)
+    out[mask] = arr2d[mask]
+    return out
+
+
+def get_output_slabs(input_range):
+    """Return {lead -> {sev,mod,nd,target,mask}} for the shared input window."""
+    outs = {}
+    for L in (1, 2, 3):
+        d = np.load(os.path.join(BASE, f"predictions_mamba_dual_lead{L}.npz"),
+                    allow_pickle=True)
+        inputs = [str(x) for x in d["input_ranges"]]
+        if input_range not in inputs:
+            raise SystemExit(
+                f"input_range {input_range!r} not in lead{L} npz "
+                f"(example: {inputs[0]!r})")
+        i = inputs.index(input_range)
+        mask = d["mask"].astype(bool)
+        outs[L] = {
+            "sev": _masked_prob(d["probs_sev"][i], mask),
+            "mod": _masked_prob(d["probs_mod"][i], mask),
+            "nd":  _masked_prob(d["probs_nd"][i], mask),
+            "target": str(d["target_dates"][i]),
+            "mask": mask,
+        }
+    return outs
