@@ -93,14 +93,20 @@ def main():
     col_spec = [(m, L) for m in METRICS for L in range(3)]
     col_labels = [f"{METRIC_LABEL[m]}\nL{L+1}" for (m, L) in col_spec]
 
-    # numeric matrix + bold mask (within 1 sigma of column best)
+    # numeric matrix + per-column highlight masks:
+    #   strict = the column maximum (outright best)
+    #   tie    = within 1 published seed-sigma of the best but not the max
     mat = [[r[1][m][L] for (m, L) in col_spec] for r in rows]
-    bold = [[False] * len(col_spec) for _ in rows]
+    strict = [[False] * len(col_spec) for _ in rows]
+    tie    = [[False] * len(col_spec) for _ in rows]
     for c, (m, L) in enumerate(col_spec):
         col_best = max(mat[i][c] for i in range(len(rows)))
         thr = col_best - SIGMA[m][L]
         for i in range(len(rows)):
-            bold[i][c] = mat[i][c] >= thr - 1e-9
+            if abs(mat[i][c] - col_best) < 1e-9:
+                strict[i][c] = True
+            elif mat[i][c] >= thr - 1e-9:
+                tie[i][c] = True
 
     cell_text = [[f"{v:.3f}" for v in mat[i]] for i in range(len(rows))]
 
@@ -114,22 +120,31 @@ def main():
     for c, (m, _L) in enumerate(col_spec):
         tbl[0, c].set_facecolor(GROUP_BG[m])
         tbl[0, c].set_text_props(color="w", weight="bold")
-    # row shading for our model + per-cell bold
+
+    BEST_FILL = "#1e8449"   # solid green  -> column winner (outright best)
+    TIE_FILL  = "#abebc6"   # light green  -> within 1 seed-sigma (statistical tie)
     for i, (_name, _m, kind) in enumerate(rows, start=1):
-        shade = "#dfeaf4" if kind == "model" else None
         for c in range(len(col_spec)):
-            if shade:
-                tbl[i, c].set_facecolor(shade)
-            if bold[i - 1][c]:
+            if strict[i - 1][c]:
+                tbl[i, c].set_facecolor(BEST_FILL)
+                tbl[i, c].set_text_props(color="w", weight="bold")
+            elif tie[i - 1][c]:
+                tbl[i, c].set_facecolor(TIE_FILL)
                 tbl[i, c].set_text_props(weight="bold")
+        if kind == "model":                       # mark our row's label
+            try:
+                tbl[i, -1].set_text_props(weight="bold")
+                tbl[i, -1].set_facecolor("#d6eaf8")
+            except KeyError:
+                pass
 
     ax.set_title("Baselines vs final model -- 3-class drought severity, test 2016-2022",
                  fontsize=13, weight="bold", pad=16)
     cap = (
         "Metrics: HSS (deterministic argmax, secondary); AUC (onset-vs-control P(SEV) "
         "discrimination, primary); CRPSS (ordinal probabilistic skill vs climatology, primary).  "
-        "Bold = best or within +/-1 published 5-seed sigma of the column best (ties unresolvable at "
-        "N_eff~15).\n"
+        "Solid green = column best; light green = within +/-1 published 5-seed sigma of it "
+        "(statistical tie, unresolvable at N_eff~15).\n"
         "DroughtMamba is best-or-tied on 8 of 9 metric-leads; the lone exception is L3 HSS, where "
         "persistence ties the hard-class score but has near-chance discrimination (AUC 0.53 vs 0.84).  "
         "It is the ONLY method skillful at every lead:\n"
@@ -140,13 +155,16 @@ def main():
     fig.savefig(OUT, dpi=160, bbox_inches="tight", facecolor="white")
     print(f"saved {OUT}")
 
-    # stdout verification
+    # stdout verification ([v]=column best, (v)=within-sigma tie)
     hdr = "".join(f"{l.replace(chr(10),' '):>9}" for l in col_labels)
     print(f"\n{'method':<28}{hdr}")
-    for (name, _m, _k), txt, bm in zip(rows, cell_text, bold):
-        cells = "".join((f"*{v}*" if b else f" {v} ").rjust(9) for v, b in zip(txt, bm))
+    for i, ((name, _m, _k), txt) in enumerate(zip(rows, cell_text)):
+        cells = ""
+        for c, v in enumerate(txt):
+            mark = f"[{v}]" if strict[i][c] else (f"({v})" if tie[i][c] else f" {v} ")
+            cells += mark.rjust(9)
         print(f"{name:<28}{cells}")
-    print("\n(* = bold: best-or-tied within 1 seed-sigma)")
+    print("\n([v] = column best,  (v) = within 1 seed-sigma tie)")
 
 
 if __name__ == "__main__":
