@@ -90,3 +90,21 @@ def test_draw_slab_returns_artist():
                        skew=0.35, cmap="Reds", vmin=0, vmax=1)
     assert art is not None
     plt.close(fig)
+
+
+def test_draw_slab_border_matches_yshear_geometry():
+    # The border polygon must trace the y-shear parallelogram (right edge up
+    # by skew*w), not an x-shear one — guards the Task-4 border bug.
+    fig, ax = plt.subplots()
+    img = np.random.rand(10, 12)
+    x0, y0, w, h, skew = 1.0, 2.0, 1.5, 1.0, 0.4
+    va.draw_slab(ax, img, x0=x0, y0=y0, w=w, h=h, skew=skew,
+                 cmap="Reds", vmin=0, vmax=1)
+    assert len(ax.lines) == 1
+    xd, yd = ax.lines[0].get_xdata(), ax.lines[0].get_ydata()
+    # closed polygon: 4 corners + repeated first
+    expected_x = [x0, x0 + w, x0 + w, x0, x0]
+    expected_y = [y0, y0 + skew * w, y0 + h + skew * w, y0 + h, y0]
+    assert np.allclose(xd, expected_x)
+    assert np.allclose(yd, expected_y)
+    plt.close(fig)
