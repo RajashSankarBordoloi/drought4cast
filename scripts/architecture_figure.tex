@@ -1,0 +1,145 @@
+% scripts/architecture_figure.tex
+% IceNet/PlotNeuralNet-style DroughtMamba (mamba_dual) architecture figure.
+% Real input/output maps (PNG panels from scripts/export_arch_panels.py) are
+% mapped onto isometric 3-D slab faces; blocks/arrows/labels are pure TikZ vector.
+% Build via scripts/build_architecture_figure.sh (compiles from repo root so the
+% \graphicspath below resolves figures/arch/).
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage[active,tightpage]{preview}
+\usepackage{tikz}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usetikzlibrary{calc,positioning,arrows,backgrounds,fit}
+\PreviewEnvironment{tikzpicture}
+
+% Compiled from inside figures/arch/ (see scripts/build_architecture_figure.sh),
+% so panels, meta.tex, and the PDF all resolve in the current directory.
+\graphicspath{{./}}
+\input{meta.tex}
+
+% ---- palette (matches the matplotlib block legend) -----------------------
+\definecolor{convcol}{HTML}{CFE8F3}
+\definecolor{mambacol}{HTML}{D9C6EC}
+\definecolor{fusioncol}{HTML}{FFE2B8}
+\definecolor{sidecol}{HTML}{D6ECD2}
+\definecolor{edgecol}{HTML}{333333}
+\definecolor{arrowcol}{HTML}{444444}
+\definecolor{dimcol}{HTML}{555555}
+
+\tikzset{
+  block/.style={draw=edgecol, rounded corners=2pt, line width=0.6pt,
+                align=center, font=\sffamily\small, minimum height=1.0cm,
+                minimum width=1.7cm, inner sep=2pt},
+  conv/.style={block, fill=convcol},
+  mamba/.style={block, fill=mambacol},
+  fusion/.style={block, fill=fusioncol},
+  side/.style={block, fill=sidecol},
+  flow/.style={-stealth, draw=arrowcol, line width=0.9pt},
+  dims/.style={font=\sffamily\scriptsize, text=dimcol},
+  chlab/.style={font=\sffamily\scriptsize},
+  slabedge/.style={draw=edgecol, line width=0.4pt},
+}
+
+% \slab{x}{y}{w}{h}{skew}{opacity}{image}
+% isometric (y-shear) slab: image mapped onto a parallelogram face + border.
+\newcommand{\slab}[7]{%
+  \begin{scope}[cm={1,#5,0,1,(#1,#2)}]
+    \node[anchor=south west, inner sep=0, opacity=#6, transform shape]
+        at (0,0) {\includegraphics[width=#3cm, height=#4cm]{#7}};
+    \draw[slabedge] (0,0) rectangle (#3,#4);
+  \end{scope}%
+}
+
+\begin{document}
+\begin{tikzpicture}[>=stealth]
+  \def\sk{0.45}      % shear
+  \def\sw{2.0}       % slab width  (cm)
+  \def\sh{1.9}       % slab height (cm)
+
+  % ================= Zone 1: real input slabs (stacked) ===================
+  % back -> front: MaxTemp, VPD, ndvi, rainfall, SMP (SMP frontmost)
+  \foreach \name [count=\i from 0] in {MaxTemp, VPD, ndvi, rainfall, SMP} {
+    \pgfmathsetmacro{\sx}{0.0 + 0.15*\i}
+    \pgfmathsetmacro{\sy}{3.6 + 0.62*\i}
+    \slab{\sx}{\sy}{\sw}{\sh}{\sk}{1.0}{in_\name.png}
+    \node[chlab, anchor=east] at (\sx-0.05, \sy+\sh/2) {\name};
+  }
+  \node[font=\sffamily\scriptsize, text=dimcol, align=center, anchor=north]
+      at (1.4, 3.2) {31 channels $\times$ 6 months\\(front: \frontmonth, $129\times135$)};
+  \node[font=\sffamily\scriptsize, text=dimcol, anchor=north]
+      at (1.4, 2.55) {teleconn: ENSO $=\ensoval$};
+
+  % ================= Zone 2: backbone block diagram =======================
+  \def\by{6.0}   % block-row vertical centre
+  \node[conv]   (feat) at (7.0,\by) {feat\_proj\\DW-sep $3{\times}3$};
+  \node[dims, below=1pt of feat] {$31\to32$};
+
+  \node[mamba] (tm6) at (9.7,\by+0.75) {temporal Mamba\\(6 mo)};
+  \node[mamba] (tm3) at (9.7,\by-0.75) {temporal Mamba\\(recent 3 mo)};
+
+  \node[fusion, minimum width=1.1cm] (kal) at (12.0,\by) {Kalman\\fusion};
+  \node[dims, below=1pt of kal] {$32$};
+
+  \node[conv] (lr) at (14.2,\by) {local\_refine\\DW-sep $3{\times}3$};
+  \node[dims, below=1pt of lr] {$32\to32$};
+
+  \node[conv] (pp) at (16.7,\by) {pixel\_proj\\$1{\times}1$};
+  \node[dims, below=1pt of pp] {$32\to64$};
+
+  \node[fusion] (fu) at (19.2,\by) {fuse\_conv\\$3{\times}3$};
+  \node[dims, below=1pt of fu] {$96\to32$};
+
+  \node[conv, minimum width=1.1cm] (hd) at (21.4,\by) {head\\$1{\times}1$};
+  \node[dims, below=1pt of hd] {$32\to3$};
+
+  \node[side] (ps) at (19.2,\by-2.0) {persistence\\ch 13--16 (last mo)};
+  \node[dims, below=1pt of ps] {$4\to32$};
+
+  % flow
+  \draw[flow] (feat.east) -- (tm6.west);
+  \draw[flow] (feat.east) -- (tm3.west);
+  \draw[flow] (tm6.east) -- (kal.west);
+  \draw[flow] (tm3.east) -- (kal.west);
+  \draw[flow] (kal) -- (lr);
+  \draw[flow] (lr) -- (pp);
+  \draw[flow] (pp) -- (fu);
+  \draw[flow] (fu) -- (hd);
+  \draw[flow] (ps.north) -- (fu.south);   % persistence up into fuse_conv
+
+  % input stack -> feat_proj
+  \draw[flow] (3.4,5.0) -- (feat.west);
+
+  % ================= Zone 3: real output P(SEV) slabs =====================
+  % P(SEV) front, P(MOD)/P(ND) ghosted behind; L1 frontmost.
+  \def\ox{23.4}
+  \foreach \L/\tg [count=\j from 0] in {3/\targetthree, 2/\targettwo, 1/\targetone} {
+    \pgfmathsetmacro{\oy}{3.4 + 1.05*\j}
+    \slab{\ox-0.45}{\oy+0.40}{\sw}{\sh}{\sk}{0.25}{out_nd_L\L.png}
+    \slab{\ox-0.22}{\oy+0.20}{\sw}{\sh}{\sk}{0.45}{out_mod_L\L.png}
+    \slab{\ox}{\oy}{\sw}{\sh}{\sk}{1.0}{out_sev_L\L.png}
+    \node[font=\sffamily\small, anchor=west] at (\ox+\sw+0.7, \oy+\sh/2)
+        {L\L: \tg};
+  }
+  \node[font=\sffamily\scriptsize, text=dimcol, align=center, anchor=north]
+      at (\ox+0.6, 3.0) {P(SEV) front;\\P(MOD)/P(ND) behind};
+  % head -> forecast
+  \draw[flow] (hd.east) to[out=0,in=180] (\ox-0.35, 5.0);
+
+  % colour ramp note for outputs
+  \node[font=\sffamily\scriptsize, text=dimcol, anchor=south west]
+      at (\ox, 9.2) {P(SEV): white $0 \to$ red $1$};
+
+  % ================= legend + title =======================================
+  \begin{scope}[shift={(8.5,1.2)}]
+    \foreach \sty/\lab [count=\k from 0] in {conv/conv, mamba/Mamba, fusion/fusion, side/side-input} {
+      \node[\sty, minimum width=0.5cm, minimum height=0.35cm, inner sep=1pt]
+          (lg\k) at (3.2*\k,0) {};
+      \node[font=\sffamily\small, anchor=west] at (3.2*\k+0.35,0) {\lab};
+    }
+  \end{scope}
+
+  \node[font=\sffamily\large\bfseries] at (12.0,10.2)
+      {DroughtMamba (mamba\_dual): real input $\rightarrow$ architecture $\rightarrow$ real P(SEV) forecast};
+\end{tikzpicture}
+\end{document}
