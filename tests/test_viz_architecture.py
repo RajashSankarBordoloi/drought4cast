@@ -108,3 +108,13 @@ def test_draw_slab_border_matches_yshear_geometry():
     assert np.allclose(xd, expected_x)
     assert np.allclose(yd, expected_y)
     plt.close(fig)
+
+
+@pytest.mark.skipif(not (os.path.exists(PREP) and os.path.exists(PRED1)),
+                    reason="data npz absent")
+def test_main_writes_png_and_pdf(tmp_path):
+    base = str(tmp_path / "arch_fig")
+    va.main(["--out", base, "--no_telegram"])
+    assert os.path.exists(base + ".png")
+    assert os.path.exists(base + ".pdf")
+    assert os.path.getsize(base + ".png") > 50_000  # non-trivial render
