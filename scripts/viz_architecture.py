@@ -207,15 +207,15 @@ def build_figure(input_range, channels):
     in_slabs, in_meta = get_input_slabs(PREP_NPZ, end, channels)
     out_slabs = get_output_slabs(input_range)
 
-    fig = plt.figure(figsize=(16, 6), dpi=300)
-    ax = fig.add_axes([0, 0, 1, 1]); ax.set_xlim(0, 16); ax.set_ylim(0, 6); ax.axis("off")
+    fig = plt.figure(figsize=(18, 6.2), dpi=300)
+    ax = fig.add_axes([0, 0, 1, 1]); ax.set_xlim(0, 18); ax.set_ylim(0, 6.2); ax.axis("off")
 
     # ---- Zone 1: input slabs (isometric, stacked) -------------------------
     spatial = [c for c in channels if c in in_slabs]
     sk = 0.45
-    x_in, dy = 0.5, 0.55
+    x_in, dy = 0.7, 0.55
     for i, name in enumerate(reversed(spatial)):      # back-to-front
-        y = 1.3 + i * dy
+        y = 1.5 + i * dy
         draw_slab(ax, in_slabs[name], x_in, y, w=1.6, h=1.1, skew=sk,
                   cmap="viridis", zorder=1 + i)
         _coastline(ax, in_meta["mask"],
@@ -223,66 +223,77 @@ def build_figure(input_range, channels):
                     .scale(1.6 / in_slabs[name].shape[1], 1.1 / in_slabs[name].shape[0])
                     .skew_deg(0, np.degrees(np.arctan(sk))).translate(x_in, y)) + ax.transData)
         ax.text(x_in - 0.1, y + 0.55, name, ha="right", va="center", fontsize=7.5)
-    ax.text(x_in + 1.0, 1.0, f"31 channels × 6 months\n(front: {in_meta['front_label']}, 129×135)",
+    ax.text(x_in + 1.1, 1.15, f"31 channels × 6 months\n(front: {in_meta['front_label']}, 129×135)",
             ha="center", va="top", fontsize=8, color="#333333")
     if in_meta["scalars"]:
         sc = ", ".join(f"{k}={v:+.2f}" for k, v in in_meta["scalars"].items())
-        ax.text(x_in + 1.0, 0.5, f"teleconn: {sc}", ha="center", va="top",
+        ax.text(x_in + 1.1, 0.5, f"teleconn: {sc}", ha="center", va="top",
                 fontsize=7, color="#555555")
 
     # ---- Zone 2: backbone blocks -----------------------------------------
-    bx, by, bh = 4.4, 3.1, 0.8
-    bw = 1.25
-    a = _block(ax, bx, by, bw, bh, "feat_proj\nDW-sep 3×3", "31→32", "conv")
-    # dual-stream temporal mamba (two stacked blocks + kalman)
-    t1 = _block(ax, bx + 1.7, by + 0.55, bw, 0.55, "temporal Mamba\n(6 mo)", "", "mamba")
-    t2 = _block(ax, bx + 1.7, by - 0.35, bw, 0.55, "temporal Mamba\n(recent 3 mo)", "", "mamba")
-    k = _block(ax, bx + 3.25, by, 0.9, bh, "Kalman\nfusion", "32", "fusion")
-    lr = _block(ax, bx + 4.5, by, bw, bh, "local_refine\nDW-sep 3×3", "32→32", "conv")
-    pp = _block(ax, bx + 6.2, by, bw, bh, "pixel_proj\n1×1", "32→64", "conv")
-    fu = _block(ax, bx + 7.9, by, bw, bh, "fuse_conv\n3×3", "96→32", "fusion")
-    hd = _block(ax, bx + 9.6, by, 0.9, bh, "head\n1×1", "32→3", "conv")
-    # persistence side-input
-    ps = _block(ax, bx + 7.55, by - 1.4, 1.7, 0.7,
+    # explicit left-edge x of each column (non-overlapping), shared row y/height
+    by, bh, bw = 3.2, 0.8, 1.25
+    ymid = by + bh / 2
+    x_feat, x_tm, x_kal, x_lr, x_pp, x_fu, x_hd = 3.6, 5.15, 6.75, 7.95, 9.65, 11.35, 13.05
+    a = _block(ax, x_feat, by, bw, bh, "feat_proj\nDW-sep 3×3", "31→32", "conv")
+    # dual-stream temporal mamba (two stacked blocks → Kalman fusion)
+    t1 = _block(ax, x_tm, by + 0.55, bw, 0.55, "temporal Mamba\n(6 mo)", "", "mamba")
+    t2 = _block(ax, x_tm, by - 0.35, bw, 0.55, "temporal Mamba\n(recent 3 mo)", "", "mamba")
+    k  = _block(ax, x_kal, by, 0.9, bh, "Kalman\nfusion", "32", "fusion")
+    lr = _block(ax, x_lr, by, bw, bh, "local_refine\nDW-sep 3×3", "32→32", "conv")
+    pp = _block(ax, x_pp, by, bw, bh, "pixel_proj\n1×1", "32→64", "conv")
+    fu = _block(ax, x_fu, by, bw, bh, "fuse_conv\n3×3", "96→32", "fusion")
+    hd = _block(ax, x_hd, by, 0.9, bh, "head\n1×1", "32→3", "conv")
+    # persistence side-input (below fuse_conv, feeding up into it)
+    ps_w = 1.7
+    ps_cx = x_fu + bw / 2
+    ps_top = by - 0.45
+    ps = _block(ax, ps_cx - ps_w / 2, ps_top - 0.7, ps_w, 0.7,
                 "persistence\nch 13–16 (last mo)", "4→32", "side")
 
-    _arrow(ax, a, (bx + 1.7, by + 0.55 + 0.27))
-    _arrow(ax, a, (bx + 1.7, by - 0.35 + 0.27))
-    _arrow(ax, t1, (bx + 3.25, by + 0.18))
-    _arrow(ax, t2, (bx + 3.25, by - 0.18))
-    _arrow(ax, k, (bx + 4.5, by + bh / 2))
-    _arrow(ax, lr, (bx + 6.2, by + bh / 2))
-    _arrow(ax, pp, (bx + 7.9, by + bh / 2))
-    _arrow(ax, (bx + 8.4, ps[1] + 0.7), (bx + 8.4, by))   # persistence up into fuse
-    _arrow(ax, fu, (bx + 9.6, by + bh / 2))
+    _arrow(ax, a, (x_tm, by + 0.55 + 0.275))            # feat_proj → 6-mo stream
+    _arrow(ax, a, (x_tm, by - 0.35 + 0.275))            # feat_proj → 3-mo stream
+    _arrow(ax, t1, (x_kal, ymid + 0.18))                # 6-mo → Kalman
+    _arrow(ax, t2, (x_kal, ymid - 0.18))                # 3-mo → Kalman
+    _arrow(ax, k,  (x_lr, ymid))
+    _arrow(ax, lr, (x_pp, ymid))
+    _arrow(ax, pp, (x_fu, ymid))
+    _arrow(ax, fu, (x_hd, ymid))
+    _arrow(ax, (ps_cx, ps_top), (ps_cx, by))            # persistence up into fuse_conv
 
-    # feat_proj input arrow from the slab stack
-    _arrow(ax, (x_in + 2.3, 2.2), (bx, by + bh / 2))
+    # input slab stack → feat_proj
+    _arrow(ax, (x_in + 2.5, 3.0), (x_feat, ymid))
 
     # ---- Zone 3: output slabs (P(SEV) front, MOD/ND ghosted) -------------
-    x_out = 14.7
-    for j, L in enumerate((3, 2, 1)):                  # L1 front-most
-        y = 1.6 + j * 0.7
-        draw_slab(ax, out_slabs[L]["nd"], x_out - 0.5, y + 0.3, 1.5, 1.0, sk,
+    x_out = 14.4
+    ow, oh = 1.4, 1.0
+    out_mid_y = None
+    for j, L in enumerate((3, 2, 1)):                  # L1 drawn last → front-most
+        y = 1.7 + j * 0.7
+        if L == 1:
+            out_mid_y = y + oh / 2
+        draw_slab(ax, out_slabs[L]["nd"], x_out - 0.34, y + 0.30, ow, oh, sk,
                   cmap="Reds", vmin=0, vmax=1, alpha=0.25, zorder=1 + j)
-        draw_slab(ax, out_slabs[L]["mod"], x_out - 0.25, y + 0.15, 1.5, 1.0, sk,
+        draw_slab(ax, out_slabs[L]["mod"], x_out - 0.17, y + 0.15, ow, oh, sk,
                   cmap="Reds", vmin=0, vmax=1, alpha=0.45, zorder=1.3 + j)
-        im = draw_slab(ax, out_slabs[L]["sev"], x_out, y, 1.5, 1.0, sk,
+        im = draw_slab(ax, out_slabs[L]["sev"], x_out, y, ow, oh, sk,
                        cmap="Reds", vmin=0, vmax=1, alpha=1.0, zorder=2 + j)
-        ax.text(x_out + 1.6, y + 0.5, f"L{L}: {out_slabs[L]['target']}",
+        ax.text(x_out + 1.55, y + oh / 2, f"L{L}: {out_slabs[L]['target']}",
                 ha="left", va="center", fontsize=8)
-    _arrow(ax, (bx + 10.5, by + bh / 2), (x_out - 0.2, 2.6))
-    cax = fig.add_axes([0.965, 0.25, 0.008, 0.4])
+    ax.text(x_out + 0.2, 1.15, "P(SEV) front;\nP(MOD)/P(ND) behind",
+            ha="center", va="top", fontsize=7, color="#555555")
+    _arrow(ax, (x_hd + 0.9, ymid), (x_out - 0.15, out_mid_y))   # head → forecast
+    cax = fig.add_axes([0.965, 0.30, 0.007, 0.38])
     fig.colorbar(im, cax=cax, label="P(SEV)")
 
-    # ---- legend ----------------------------------------------------------
+    # ---- legend + title --------------------------------------------------
     handles = [Patch(facecolor=BLOCK_COLORS[k2], edgecolor="#333", label=lab)
                for k2, lab in [("conv", "conv"), ("mamba", "Mamba"),
                                ("fusion", "fusion"), ("side", "side-input")]]
     ax.legend(handles=handles, loc="lower center", ncol=4, fontsize=8,
-              frameon=False, bbox_to_anchor=(0.5, 0.0))
-    ax.text(8.0, 5.7, "DroughtMamba (mamba_dual): real input → architecture → real P(SEV) forecast",
-            ha="center", va="top", fontsize=11, fontweight="bold")
+              frameon=False, bbox_to_anchor=(0.5, 0.01))
+    ax.text(9.0, 5.95, "DroughtMamba (mamba_dual): real input → architecture → real P(SEV) forecast",
+            ha="center", va="top", fontsize=12, fontweight="bold")
     return fig
 
 
