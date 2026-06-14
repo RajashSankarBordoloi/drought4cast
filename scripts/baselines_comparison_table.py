@@ -49,8 +49,6 @@ SIGMA = {
 }
 METRICS = ["hss", "auc", "crpss"]
 METRIC_LABEL = {"hss": "HSS", "auc": "AUC", "crpss": "CRPSS"}
-# header background per metric group (HSS muted = secondary; AUC/CRPSS = primary)
-GROUP_BG = {"hss": "#7f8c8d", "auc": "#21618c", "crpss": "#1e8449"}
 
 
 def _read(name_fmt: str, hss_key=("metrics", "hss"),
@@ -116,25 +114,19 @@ def main():
                    colLabels=col_labels, cellLoc="center", rowLoc="left", loc="center")
     tbl.auto_set_font_size(False); tbl.set_fontsize(9); tbl.scale(1, 1.5)
 
-    # header coloring by metric group
-    for c, (m, _L) in enumerate(col_spec):
-        tbl[0, c].set_facecolor(GROUP_BG[m])
+    # simple uniform header (no per-cell colour highlighting)
+    for c in range(len(col_spec)):
+        tbl[0, c].set_facecolor("#2c3e50")
         tbl[0, c].set_text_props(color="w", weight="bold")
 
-    BEST_FILL = "#1e8449"   # solid green  -> column winner (outright best)
-    TIE_FILL  = "#abebc6"   # light green  -> within 1 seed-sigma (statistical tie)
+    # BOLD = best-or-tied (column max OR within 1 published seed-sigma of it). No fills.
     for i, (_name, _m, kind) in enumerate(rows, start=1):
         for c in range(len(col_spec)):
-            if strict[i - 1][c]:
-                tbl[i, c].set_facecolor(BEST_FILL)
-                tbl[i, c].set_text_props(color="w", weight="bold")
-            elif tie[i - 1][c]:
-                tbl[i, c].set_facecolor(TIE_FILL)
+            if strict[i - 1][c] or tie[i - 1][c]:
                 tbl[i, c].set_text_props(weight="bold")
-        if kind == "model":                       # mark our row's label
+        if kind == "model":                       # bold our method's row label
             try:
                 tbl[i, -1].set_text_props(weight="bold")
-                tbl[i, -1].set_facecolor("#d6eaf8")
             except KeyError:
                 pass
 
@@ -143,7 +135,7 @@ def main():
     cap = (
         "Metrics: HSS (deterministic argmax, secondary); AUC (onset-vs-control P(SEV) "
         "discrimination, primary); CRPSS (ordinal probabilistic skill vs climatology, primary).  "
-        "Solid green = column best; light green = within +/-1 published 5-seed sigma of it "
+        "Bold = best or within +/-1 published 5-seed sigma of the column best "
         "(statistical tie, unresolvable at N_eff~15).\n"
         "DroughtMamba is best-or-tied on 8 of 9 metric-leads; the lone exception is L3 HSS, where "
         "persistence ties the hard-class score but has near-chance discrimination (AUC 0.53 vs 0.84).  "
