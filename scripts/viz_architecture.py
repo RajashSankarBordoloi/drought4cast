@@ -110,12 +110,6 @@ def get_input_slabs(npz_path, end_yyyymm, channels):
     return slabs, meta
 
 
-def _masked_prob(arr2d, mask):
-    out = np.full(arr2d.shape, np.nan, dtype=float)
-    out[mask] = arr2d[mask]
-    return out
-
-
 def get_output_slabs(input_range):
     """Return {lead -> {sev,mod,nd,target,mask}} for the shared input window."""
     outs = {}
@@ -124,15 +118,15 @@ def get_output_slabs(input_range):
                     allow_pickle=True)
         inputs = [str(x) for x in d["input_ranges"]]
         if input_range not in inputs:
-            raise SystemExit(
+            raise ValueError(
                 f"input_range {input_range!r} not in lead{L} npz "
                 f"(example: {inputs[0]!r})")
         i = inputs.index(input_range)
         mask = d["mask"].astype(bool)
         outs[L] = {
-            "sev": _masked_prob(d["probs_sev"][i], mask),
-            "mod": _masked_prob(d["probs_mod"][i], mask),
-            "nd":  _masked_prob(d["probs_nd"][i], mask),
+            "sev": reconstruct_map(d["probs_sev"][i][mask], mask),
+            "mod": reconstruct_map(d["probs_mod"][i][mask], mask),
+            "nd":  reconstruct_map(d["probs_nd"][i][mask], mask),
             "target": str(d["target_dates"][i]),
             "mask": mask,
         }

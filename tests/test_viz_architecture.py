@@ -71,9 +71,9 @@ def test_get_output_slabs_real():
     assert outs[2]["target"] == "Sep 2018"
     assert outs[3]["target"] == "Oct 2018"
     for L in (1, 2, 3):
+        m = outs[L]["mask"]
         for cls in ("sev", "mod", "nd"):
             img = outs[L][cls]
             assert img.shape == (129, 135)
-        # P(SEV) is a probability over land
-        m = outs[L]["mask"]
-        assert (outs[L]["sev"][m] >= 0).all() and (outs[L]["sev"][m] <= 1).all()
+            assert (img[m] >= 0).all() and (img[m] <= 1).all()
+            assert np.isnan(img[~m]).all()
