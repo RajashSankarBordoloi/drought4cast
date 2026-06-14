@@ -77,3 +77,16 @@ def test_get_output_slabs_real():
             assert img.shape == (129, 135)
             assert (img[m] >= 0).all() and (img[m] <= 1).all()
             assert np.isnan(img[~m]).all()
+
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+def test_draw_slab_returns_artist():
+    fig, ax = plt.subplots()
+    img = np.random.rand(20, 21)
+    art = va.draw_slab(ax, img, x0=0.0, y0=0.0, w=1.0, h=1.0,
+                       skew=0.35, cmap="Reds", vmin=0, vmax=1)
+    assert art is not None
+    plt.close(fig)
