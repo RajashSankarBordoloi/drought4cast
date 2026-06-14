@@ -33,3 +33,28 @@ def test_reconstruct_map_places_pixels_and_nans_land():
     assert out.shape == (2, 2)
     assert out[0, 0] == 5.0 and out[1, 1] == 9.0
     assert np.isnan(out[0, 1]) and np.isnan(out[1, 0])
+
+
+PREP = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                    "data/processed/preprocessed_data_seq_len_6.npz")
+
+@pytest.mark.skipif(not os.path.exists(PREP), reason="preprocessed npz absent")
+def test_get_input_slabs_real():
+    slabs, meta = va.get_input_slabs(
+        PREP, end_yyyymm=201807,
+        channels=["SMP", "rainfall", "ndvi", "VPD", "MaxTemp", "enso"])
+    # spatial channels are real 129x135 maps, finite over land, NaN off-land
+    for name in ["SMP", "rainfall", "ndvi", "VPD", "MaxTemp"]:
+        img = slabs[name]
+        assert img.shape == (129, 135)
+        assert np.isfinite(img[meta["mask"]]).all()
+        assert np.isnan(img[~meta["mask"]]).all()
+    # enso is spatially constant -> scalar value carried in meta, not a map
+    assert "enso" in meta["scalars"]
+    assert np.isfinite(meta["scalars"]["enso"])
+    assert meta["front_label"] == "Jul 2018"
+
+
+def test_parse_input_range_rejects_garbage():
+    with pytest.raises(ValueError):
+        va.parse_input_range("not a range")
