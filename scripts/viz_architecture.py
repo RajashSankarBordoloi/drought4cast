@@ -13,14 +13,13 @@ and predictions_mamba_dual_lead{1,2,3}.npz (real ENS-cal output). No post-proces
 
 """
 from __future__ import annotations
-import argparse, os, sys
+import argparse, os
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.transforms as mtransforms
 from matplotlib.patches import FancyBboxPatch, FancyArrowPatch, Patch
-from matplotlib.colors import ListedColormap, BoundaryNorm
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PREP_NPZ = os.path.join(BASE, "data/processed/preprocessed_data_seq_len_6.npz")
@@ -174,7 +173,6 @@ def draw_slab(ax, img, x0, y0, w, h, skew, cmap, vmin=None, vmax=None,
 # block-type palette
 BLOCK_COLORS = {"conv": "#cfe8f3", "mamba": "#d9c6ec",
                 "fusion": "#ffe2b8", "side": "#d6ecd2"}
-COAST_KW = dict(color="#555555", lw=0.4, alpha=0.6)
 
 
 def _coastline(ax, mask, transform):
@@ -203,7 +201,7 @@ def _arrow(ax, p0, p1):
 
 
 def build_figure(input_range, channels):
-    start, end = parse_input_range(input_range)
+    _, end = parse_input_range(input_range)
     in_slabs, in_meta = get_input_slabs(PREP_NPZ, end, channels)
     out_slabs = get_output_slabs(input_range)
 
@@ -243,13 +241,13 @@ def build_figure(input_range, channels):
     lr = _block(ax, x_lr, by, bw, bh, "local_refine\nDW-sep 3×3", "32→32", "conv")
     pp = _block(ax, x_pp, by, bw, bh, "pixel_proj\n1×1", "32→64", "conv")
     fu = _block(ax, x_fu, by, bw, bh, "fuse_conv\n3×3", "96→32", "fusion")
-    hd = _block(ax, x_hd, by, 0.9, bh, "head\n1×1", "32→3", "conv")
+    _block(ax, x_hd, by, 0.9, bh, "head\n1×1", "32→3", "conv")
     # persistence side-input (below fuse_conv, feeding up into it)
     ps_w = 1.7
     ps_cx = x_fu + bw / 2
     ps_top = by - 0.45
-    ps = _block(ax, ps_cx - ps_w / 2, ps_top - 0.7, ps_w, 0.7,
-                "persistence\nch 13–16 (last mo)", "4→32", "side")
+    _block(ax, ps_cx - ps_w / 2, ps_top - 0.7, ps_w, 0.7,
+           "persistence\nch 13–16 (last mo)", "4→32", "side")
 
     _arrow(ax, a, (x_tm, by + 0.55 + 0.275))            # feat_proj → 6-mo stream
     _arrow(ax, a, (x_tm, by - 0.35 + 0.275))            # feat_proj → 3-mo stream
@@ -267,11 +265,9 @@ def build_figure(input_range, channels):
     # ---- Zone 3: output slabs (P(SEV) front, MOD/ND ghosted) -------------
     x_out = 14.4
     ow, oh = 1.4, 1.0
-    out_mid_y = None
+    out_mid_y = (1.7 + 2 * 0.7) + oh / 2              # vertical centre of front (L1) slab
     for j, L in enumerate((3, 2, 1)):                  # L1 drawn last → front-most
         y = 1.7 + j * 0.7
-        if L == 1:
-            out_mid_y = y + oh / 2
         draw_slab(ax, out_slabs[L]["nd"], x_out - 0.34, y + 0.30, ow, oh, sk,
                   cmap="Reds", vmin=0, vmax=1, alpha=0.25, zorder=1 + j)
         draw_slab(ax, out_slabs[L]["mod"], x_out - 0.17, y + 0.15, ow, oh, sk,
