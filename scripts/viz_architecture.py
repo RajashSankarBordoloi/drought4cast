@@ -18,6 +18,7 @@ import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import matplotlib.transforms as mtransforms
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PREP_NPZ = os.path.join(BASE, "data/processed/preprocessed_data_seq_len_6.npz")
@@ -131,3 +132,31 @@ def get_output_slabs(input_range):
             "mask": mask,
         }
     return outs
+
+
+# ---------------------------------------------------------------------------
+# Isometric slab renderer
+# ---------------------------------------------------------------------------
+
+def draw_slab(ax, img, x0, y0, w, h, skew, cmap, vmin=None, vmax=None,
+              alpha=1.0, edge="#333333", lw=0.6, zorder=1):
+    """Render `img` as an isometric (vertically-skewed) slab at (x0,y0).
+
+    The slab spans [x0, x0+w] in x; the skew shifts the top edge right by
+    `skew*h` to give a 3-D parallelogram look (IceNet slab style).
+    Returns the AxesImage artist.
+    """
+    transform = (mtransforms.Affine2D()
+                 .scale(w / img.shape[1], h / img.shape[0])
+                 .skew_deg(0, np.degrees(np.arctan(skew)))
+                 .translate(x0, y0)) + ax.transData
+    im = ax.imshow(img, cmap=cmap, vmin=vmin, vmax=vmax, alpha=alpha,
+                   origin="lower", transform=transform, zorder=zorder,
+                   interpolation="nearest")
+    # parallelogram border
+    corners = np.array([[x0, y0], [x0 + w, y0],
+                        [x0 + w + skew * h, y0 + h], [x0 + skew * h, y0 + h]])
+    ax.plot(np.append(corners[:, 0], corners[0, 0]),
+            np.append(corners[:, 1], corners[0, 1]),
+            color=edge, lw=lw, zorder=zorder + 0.1)
+    return im
