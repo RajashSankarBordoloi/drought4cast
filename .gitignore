@@ -25,6 +25,7 @@ archive/old_codebase/
 references/
 reports/*.pdf
 *.pdf
+!report/main.pdf   # compiled report PDF is tracked so recompiles propagate
 
 # ── Notebooks (with embedded outputs) ────────────────────────
 notebooks/
