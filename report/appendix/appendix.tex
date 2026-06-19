@@ -1,0 +1,36 @@
+% Appendices: hyperparameter tables, extra derivations, additional plots,
+% implementation details too granular for the main body. Each \chapter here
+% becomes Appendix A, B, ...
+\chapter{Supplementary Material}
+\label{app:extra}
+
+\section{Input channel schema}
+\label{sec:channelschema}
+
+\Cref{tab:channelschema} gives the complete channel-by-channel layout of the
+$C=31$ model inputs, with the encoding applied to each group. The rationale for
+the grouping is given in \cref{sec:channels}.
+
+\begin{table}[h]
+  \centering
+  \caption{The $C=31$ input channels, by group. Channels $13$--$16$ (drought
+  history and SMP) and the input-month encoding vary across the six-month window;
+  the forecast-month encoding and the coordinates are constant within a window.}
+  \label{tab:channelschema}
+  \small
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}X l@{}}
+    \toprule
+    Channels & Content & Encoding \\
+    \midrule
+    $0$--$8$   & Soil moisture, rainfall, max./min.\ temperature, PET, VPD, NDVI, wind speed ($10$\,m, $2$\,m) & per-variable monthly $z$-score \\
+    $9$--$12$  & Wind direction ($10$\,m, $2$\,m) & $\sin$/$\cos$, raw $[-1,1]$ \\
+    $13$--$15$ & Drought-history class (SEV, MOD, ND) at each input month & one-hot \\
+    $16$       & Soil-moisture percentile (SMP, \cref{eq:smp}) & continuous $[0,1]$ \\
+    $17$--$22$ & Teleconnections: ENSO, IOD, PDO, MJO ($80^{\circ}$, $120^{\circ}$, $140^{\circ}$E) & monthly $z$-score \\
+    $23$--$24$ & Forecast month $t+\ell$ & $\sin$/$\cos$ \\
+    $25$--$26$ & Input month & $\sin$/$\cos$ \\
+    $27$--$30$ & Latitude, longitude & $\sin$/$\cos$ \\
+    \bottomrule
+  \end{tabularx}
+\end{table}

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-P(SEV) reliability diagrams for the DEPLOYED 5-seed ENS-cal ensemble, leads 1-3.
+P(SEV) reliability diagrams for the DEPLOYED 5-seed calibrated ensemble, leads 1-3.
 
 Reads the deployed prediction npz (predictions_mamba_dual_lead{L}.npz, calibrated
 5-seed prob-mean ensemble) — NOT a checkpoint forward pass — so the figure matches
@@ -66,7 +66,7 @@ def load_psev_labels(lead: int) -> tuple[np.ndarray, np.ndarray]:
 
 def main():
     fig, axes = plt.subplots(1, 3, figsize=(13, 4.5), sharey=True)
-    fig.suptitle("P(SEV) Reliability -- deployed 5-seed ENS-cal ensemble (test 2016-2022)",
+    fig.suptitle("P(SEV) Reliability -- deployed 5-seed calibrated ensemble (test 2016-2022)",
                  fontsize=11)
 
     for ax, lead in zip(axes, LEADS):
@@ -78,7 +78,7 @@ def main():
         ax.plot([0, 1], [0, 1], "k--", lw=1, alpha=0.5, label="Perfect")
         sizes = np.log1p(c) * 20
         ax.scatter(m, f, s=sizes, zorder=5, color="#E34A33", edgecolors="k", lw=0.5)
-        ax.plot(m, f, "-o", color="#E34A33", lw=1.5, ms=4, label="ENS-cal")
+        ax.plot(m, f, "-o", color="#E34A33", lw=1.5, ms=4, label="calibrated ensemble")
         ax.set_xlabel("Mean predicted P(SEV)")
         ax.set_xlim(-0.02, 1.02)
         ax.set_ylim(-0.02, 1.02)

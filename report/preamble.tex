@@ -1,0 +1,80 @@
+% ============================================================
+%  preamble.tex  —  packages, styling, and macros
+%  Keep ALL package loads and macro definitions here so that
+%  main.tex stays a clean table of contents and section files
+%  stay pure prose. Edit this file rarely.
+% ============================================================
+
+% ---- Page geometry & spacing -------------------------------
+\usepackage[a4paper,margin=1in,bindingoffset=6mm]{geometry}
+\usepackage{setspace}
+\onehalfspacing                       % standard for project reports; use \doublespacing if mandated
+\usepackage{microtype}                % subtle kerning/spacing -> better visual flow
+% \usepackage{lmodern}                % optional: scalable fonts (texlive-latex-recommended)
+
+% ---- Math ---------------------------------------------------
+\usepackage{amsmath,amssymb,amsthm,mathtools,bm}
+
+% ---- Figures, tables, code ---------------------------------
+\usepackage{graphicx}
+% Search these folders for \includegraphics. ADJUST to where your
+% existing figures actually live (relative to report/).
+\graphicspath{{figures/}{../figures/}{../results/}{../outputs/}}
+\usepackage{booktabs,multirow,tabularx}
+\usepackage{caption,subcaption}
+\captionsetup{font=small,labelfont=bf}
+\usepackage{siunitx}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\usepackage{xcolor}
+\definecolor{codebg}{RGB}{248,248,248}
+\definecolor{codekw}{RGB}{0,90,160}
+\definecolor{codecm}{RGB}{120,120,120}
+\definecolor{linkcol}{RGB}{0,80,140}
+\usepackage{listings}
+\lstdefinestyle{code}{
+  backgroundcolor=\color{codebg}, basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{codekw}\bfseries, commentstyle=\color{codecm}\itshape,
+  breaklines=true, frame=single, rulecolor=\color{gray!30},
+  showstringspaces=false, numbers=left, numberstyle=\tiny\color{gray},
+  captionpos=b, language=Python, tabsize=2,
+}
+\lstset{style=code}
+
+% ---- Citations (natbib + bibtex, numeric, citation order) --
+\usepackage[numbers,square,sort&compress]{natbib}
+
+% ---- Links & smart cross-refs (hyperref LATE, cleveref LAST)
+\usepackage[hidelinks,colorlinks=true,linkcolor=linkcol,
+            citecolor=linkcol,urlcolor=linkcol]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+
+% ---- Theorem-like environments -----------------------------
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[chapter]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{assumption}[theorem]{Assumption}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+% ---- Math shorthands ---------------------------------------
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\newcommand{\norm}[1]{\left\lVert#1\right\rVert}
+\newcommand{\abs}[1]{\left\lvert#1\right\rvert}
+\newcommand{\set}[1]{\left\{#1\right\}}
+
+% ---- Figure helper -----------------------------------------
+% \fig{filename}{width-fraction}{caption}{label-suffix}
+% e.g. \fig{loss_curve}{0.8}{Training and validation loss.}{loss}
+\newcommand{\fig}[4]{%
+  \begin{figure}[t]\centering
+    \includegraphics[width=#2\linewidth]{#1}%
+    \caption{#3}\label{fig:#4}%
+  \end{figure}}

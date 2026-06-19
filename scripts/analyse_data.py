@@ -334,7 +334,7 @@ print("Saved experiments/data_analysis.json")
 
 # ── Figure 1: 6-panel summary ─────────────────────────────────────────────────
 fig, axes = plt.subplots(2, 3, figsize=(18, 10))
-fig.suptitle('Drought4cast — Raw Data Learnability Analysis', fontsize=14, fontweight='bold')
+fig.suptitle('Raw-data learnability analysis', fontsize=14, fontweight='bold')
 
 # P1: SEV frequency map
 ax = axes[0, 0]
@@ -411,7 +411,7 @@ plt.close()
 
 # ── Figure 2: Extra panels ────────────────────────────────────────────────────
 fig2, axes2 = plt.subplots(2, 3, figsize=(18, 10))
-fig2.suptitle('Drought4cast — Extra Diagnostics', fontsize=14, fontweight='bold')
+fig2.suptitle('Extra data diagnostics', fontsize=14, fontweight='bold')
 
 # P1: Duration histogram
 ax = axes2[0, 0]

@@ -1,0 +1,264 @@
+% =====================================================================
+%  Background and Related Work
+%  See OUTLINE.md (§ Background and Related Work) for what belongs in this chapter, what to
+%  leave out, and the intended flow. Write prose only; pull facts from
+%  content.md. Cite with \citep{key}/\citet{key}. Reference figures with
+%  \cref{fig:...}, tables with \cref{tab:...}, equations with \cref{eq:...}.
+% =====================================================================
+\chapter{Background and Related Work}
+\label{ch:background}
+
+This chapter builds the technical vocabulary the rest of the report depends on and
+places the work in the context of existing research. The first half fixes the
+terms and notation used throughout: how agricultural drought is turned into a
+forecasting target, the kind of sequence model the forecaster is built from, and
+the scores used to judge it. The second half reviews the field by theme and ends
+on the specific gap this project fills, the bridge into \cref{ch:methodology}.
+
+\section{Technical background}
+
+\subsection{Quantifying agricultural drought}
+
+Drought is conventionally divided by where in the water cycle the shortfall
+appears. A precipitation deficit is \emph{meteorological} drought; a deficit in
+streamflow, reservoirs, or groundwater is \emph{hydrological} drought; and a
+deficit of root-zone soil moisture severe enough to stress vegetation is
+\emph{agricultural} drought. This work forecasts the agricultural stage, where
+soil moisture is the natural state variable. Turning that deficit into a number is
+the next question, and the established answer is a standardized index: a value
+expressed against its own climatological distribution rather than in absolute
+terms. The Standardized Precipitation Index~\citep{mckee1993spi} ranks accumulated
+rainfall against a fitted distribution for the same calendar window, and the
+Standardized Precipitation Evapotranspiration Index~\citep{vicenteserrano2010spei}
+does the same for the climatic water balance, precipitation minus evaporative
+demand, so that a hot, dry spell registers even when rainfall alone would not.
+Ranking the present against the local seasonal climatology is what removes the
+dominant annual cycle and exposes the anomaly that matters for drought.
+
+This project applies the same principle directly to soil moisture. The target
+variable is the \emph{soil-moisture percentile} (SMP): for each pixel and
+calendar month, the soil-moisture value is ranked against the distribution that
+pixel held over the training period in that same month, yielding a number in
+$[0,1]$ that states how dry the pixel is relative to its own seasonal norm.
+Fitting that reference on the training years alone, rather than on the full
+record, is a deliberate leakage control: it keeps the very definition of ``dry''
+from drawing on the validation or test period. Soil moisture is taken from the
+GLEAM land-evaporation and root-zone soil-moisture product
+\citep{miralles2011gleam,martens2017gleam}; its root-zone estimates agree with
+in-situ measurements only moderately, so the label itself carries noise that
+bounds how well any forecast can score. The continuous SMP is discretised into three ordered
+classes used throughout: \emph{severe} (SEV, the driest tail), \emph{moderate}
+(MOD), and \emph{no drought} (ND). Forecasting is then a per-pixel
+three-class problem, solved separately at lead times of one, two, and three
+months. Severe drought occupies only the lowest few percent of the distribution,
+so the classes are strongly imbalanced, and that single fact drives both the
+choice of training loss and the choice of evaluation metric below. The predicted
+quantity of primary interest is the probability of the severe class, written
+$P(\mathrm{SEV})$.
+
+The model sees more than soil moisture. Its predictors pair the local
+land-surface state with the large-scale climate modes that modulate the Indian
+monsoon. The land-surface group draws on established gridded observational and
+reanalysis products: IMD rainfall and temperature
+\citep{pai2014imd,srivastava2009imdtemp}, TerraClimate vapour-pressure deficit
+\citep{abatzoglou2018terraclimate}, CRU potential evapotranspiration
+\citep{harris2020cru}, and AVHRR NDVI \citep{vermote2019ndvi}. The climate group
+adds teleconnection indices for the El Ni\~no--Southern Oscillation, the Indian
+Ocean Dipole \citep{saji1999dipole}, the Pacific Decadal Oscillation
+\citep{mantua1997pdo}, and the Madden--Julian Oscillation \citep{madden1971mjo}.
+The full input schema and the preprocessing behind it are deferred to
+\cref{ch:methodology}; here it is enough that the predictors join the recent
+state of the land with the slow oceanic drivers that tilt the odds of a poor
+monsoon.
+
+\subsection{State-space sequence models}
+
+The forecaster must compress a short multi-channel history of each pixel into a
+prediction, which makes the temporal model a central design choice. Three families
+of model can do this. Recurrent networks read a sequence step by step; they are
+inherently sequential and tend to lose distant information through a vanishing
+gradient. Attention-based models such as the Transformer
+\citep{vaswani2017attention} relate every step to every other and capture
+long-range structure, but their cost grows quadratically with sequence length.
+State-space sequence models take a different route. They carry a latent state
+$h_t$ that summarises the history seen so far and update it through a linear
+recurrence,
+\begin{equation}
+  h_t = \bar{A}\,h_{t-1} + \bar{B}\,x_t, \qquad y_t = C\,h_t,
+  \label{eq:ssm}
+\end{equation}
+which reads as a faded copy of the previous state plus the new input, followed by
+a readout. Here $x_t$ is the multi-channel input at month $t$, $h_t$ is the hidden
+state that acts as the model's running memory, and $y_t$ is the output from which
+class probabilities are formed. The state-transition matrix $\bar{A}$ controls how
+much of the previous state carries forward and so sets how long information is
+remembered; the input matrix $\bar{B}$ writes the new observation into the state;
+and $C$ reads the state out into the prediction. The bars on $\bar{A}$ and
+$\bar{B}$ mark them as discretised forms of the underlying continuous-time
+matrices, obtained through a step-size parameter $\Delta$ that fixes the timescale
+of the recurrence. Because the update is linear, the whole sequence can be
+unrolled into a convolution and evaluated in parallel, giving linear-time scaling
+in sequence length while preserving a long, structured memory.
+
+In a classical state-space model these matrices are fixed once trained, so the
+same update is applied at every step regardless of the input. Mamba
+\citep{gu2023mamba} makes the model \emph{selective}: the input matrix $B$, the
+output matrix $C$, and the step size $\Delta$ are themselves functions of the
+current input $x_t$, as shown in \cref{fig:ssm}. The network can therefore decide,
+step by step, what to store, what to read, and how much of the past to keep. A
+large $\Delta$ lets a new observation dominate and the state effectively reset; a
+small $\Delta$ holds the existing state and lets it drain slowly. That behaviour
+matches drought well, where the informative signal is a slowly decaying memory of
+recent land-surface wetness that should persist while conditions hold and update
+when a regime changes. The backbone built in \cref{ch:methodology} uses Mamba
+blocks as its temporal core. Throughout, a forecast input is a window of the most
+recent months of all channels, and the network maps that window to class
+probabilities for the target month.
+
+\fig{mamba}{0.92}{The selective state-space model that forms the temporal core of
+the forecaster. The input $x_t$ is written into a latent state through the input
+matrix $B_t$ and advanced from $h_{t-1}$ to $h_t$ by the transition matrix $A$,
+then read out as $y_t$ through $C_t$. The selection mechanism makes $B_t$, $C_t$,
+and the step size $\Delta_t$ depend on $x_t$, so the model chooses what to keep and
+what to discard as it reads the sequence. Adapted from \citet{gu2023mamba}; the
+hardware-aware scan indicated by the GPU memory hierarchy is an implementation
+detail not used in this work.}{ssm}
+
+\subsection{Evaluation: skill scores and calibration}
+
+Because the output is probabilistic and the classes are imbalanced, the report
+uses several complementary metrics, each defined once here. The \emph{Heidke Skill
+Score} (HSS) measures categorical, hard-decision agreement between the predicted
+and observed class, scaled so that zero is the skill of random chance and one is
+perfect agreement \citep{wilks2011statistical}; it is the standard deterministic
+yardstick and is reported mainly for comparability with simple baselines. HSS,
+however, only sees the single class chosen by an \texttt{argmax} rule, which
+throws away the probabilistic information the model is built to provide. To score
+the full predictive distribution we use the \emph{Ranked Probability Score}
+(RPS), a strictly proper scoring rule \citep{gneiting2007proper} that rewards
+probability mass placed near the truth and penalises confident errors more the
+further they fall from the observed class. Because the predictand is a discrete,
+ordered category rather than a continuous quantity, RPS is the appropriate
+score: it is the discrete counterpart of the continuous ranked probability
+score, summing the squared error of the cumulative class probabilities over the
+two thresholds that separate the three ranked classes. We use the unnormalised
+sum \citep{wilks2011statistical}, so a raw RPS value can be read directly across
+leads. Its skill-score form, RPSS, expresses RPS as a fractional improvement
+over a climatological reference forecast, so that zero means no better than
+climatology and positive values mean genuine probabilistic skill.
+For the elevated-risk use case we also report the area under the ROC curve (AUC)
+for $P(\mathrm{SEV})$, which measures how well the probability ranks severe from
+non-severe pixels independently of any threshold, and we read recall and
+false-alarm rate at an operational threshold (here $0.20$).
+
+A probability forecast is only decision-useful if it is \emph{calibrated}: among
+all pixels assigned a $30\%$ chance of severe drought, close to $30\%$ should
+actually be severe. Modern neural networks are typically over-confident, and the
+standard remedy is \emph{temperature scaling} \citep{guo2017calibration}, a
+post-hoc rescaling of the logits by a single scalar fitted on held-out data that
+adjusts confidence without changing the ranking of predictions. Because it
+preserves ranking, temperature scaling cannot change AUC; it acts on reliability
+and on the proper score, not on discrimination, a distinction that recurs in the
+results. Severe-class rarity makes the training objective as important as
+the metric: the \emph{focal loss} \citep{lin2017focal} down-weights easy, abundant
+negatives so that the gradient is dominated by the rare hard cases, and is the
+standard tool for the kind of class imbalance present here.
+
+\section{Related work}
+
+\subsection{Statistical drought indices and monitoring}
+
+The operational backbone of drought monitoring is the family of standardized
+indices: SPI \citep{mckee1993spi}, SPEI \citep{vicenteserrano2010spei}, and
+soil-moisture percentiles. These are diagnostic instruments. They characterise the
+drought state that has \emph{already} occurred from observed conditions, and where
+they are extended to forecasting it is usually through persistence or a simple
+autoregression on the index itself. For decision-making under uncertainty that
+leaves two gaps. An index describes the present rather than predicting the future,
+and it returns a deterministic category rather than the calibrated probability a
+forecast user can act on. This work keeps the percentile-against-climatology
+definition that makes these indices effective, and replaces the diagnostic or
+persistence step with a learned probabilistic forecast.
+
+\subsection{Machine learning for drought prediction}
+
+Rather than rely on an index's own persistence, a large body of work forecasts
+drought indices with general-purpose machine learning; a recent review documents
+the rapid uptake of tree ensembles, kernel methods, and neural networks for this
+purpose \citep{prodhan2022review}. Early and widely cited examples forecast the
+standardized precipitation index directly: \citet{belayneh2014spi} predict
+long-lead SPI in the Awash basin with wavelet-coupled neural networks and
+support-vector regression. Gradient-boosted decision trees \citep{chen2016xgboost}
+are a frequent and strong choice for the tabular form of the problem;
+\citet{li2025xgboost} use XGBoost to predict monthly and seasonal drought
+categories across river-basin grid cells and find, as is typical, that lagged SPI
+is by far the most informative predictor. Two properties of this family matter
+here. Such models rank cases well, but they take each location-month as an
+independent feature vector, so the spatial coherence of a drought field is left to
+hand-engineered inputs rather than modelled directly. And they are usually assessed
+by regression error or classification accuracy rather than as calibrated
+probability forecasts, which is what a risk-based decision needs. XGBoost is
+included later as a baseline for exactly this reason: it represents strong tabular
+ranking against which a spatially explicit, calibrated model can be measured.
+
+\subsection{Spatiotemporal and probabilistic deep learning}
+
+Deep learning added spatial and temporal structure to drought forecasting; a
+recent review surveys the convolutional and recurrent architectures now applied to
+gridded drought and its driving variables \citep{marquezgrajales2024dlreview}. A
+representative building block is the convolutional LSTM \citep{shi2015convlstm},
+which couples convolution with recurrence to model spatiotemporal fields.
+Introduced for short-range precipitation nowcasting, it extends naturally to the
+monthly horizon of drought and serves as a baseline in this work. Closest in
+spirit to this project is IceNet \citep{andersson2021icenet}, a probabilistic
+deep-learning system for seasonal sea-ice forecasting that adopts a multi-class
+target, a seed ensemble, and temperature-scaling calibration, the same recipe used
+here. Two lessons from IceNet carry over directly. Calibrated probabilistic output
+is what makes such a forecast operationally trustworthy, and on data-limited
+geophysical problems reliable skill comes mainly from a seed ensemble rather than
+from a larger network. Beyond reproducing that recipe in a new domain, this work
+makes the data-imposed limit itself an object of study rather than an unexamined
+backdrop.
+
+\subsection{Hybrid learned--dynamical forecasting}
+
+A more recent line of work couples a learned model with the output of a physical
+dynamical forecast. \citet{lesinger2025hybrid} fuse a recursive deep network with
+ECMWF and GEFS dynamic-model forecasts to produce skillful subseasonal root-zone
+soil-moisture and flash-drought predictions out to about four weeks, and find that
+their week-three-to-four skill comes mainly from the first two weeks of the
+dynamical forecast together with antecedent root-zone soil moisture. What sets this
+direction apart from the others reviewed here is the kind of information it adds:
+forecast information about the \emph{target} period, rather than a richer encoding
+of the same antecedent window. Every lever tested in this project re-reads that
+same window, so this is the one route that supplies genuinely new information about
+the months being predicted, which is where long-lead skill is most constrained. Its
+benefit in the present setting is untested, and the scope differs: the cited work
+operates at sub-seasonal range on root-zone soil moisture and flash drought, not the
+monthly agricultural drought addressed here. This work therefore treats
+dynamical-forecast inputs as a motivated future direction rather than part of the final system, with the size of any gain left an open question.
+
+\section{The gap}
+
+The threads reviewed here are each strong on their own terms. Standardized indices
+give drought a robust, climatology-relative definition; machine-learning and
+deep-learning models have made real progress extracting drought patterns from
+gridded predictors; and IceNet shows that calibrated, ensembled probabilistic
+output is attainable on a data-limited geophysical problem. What is harder to find,
+for monthly agricultural drought in particular, is a forecast that draws these
+strengths together into a decision-support tool. Data-driven drought models tend to be
+verified by deterministic or regression-error scores rather than as calibrated
+probabilities a user can act on under uncertainty. A weak long-lead score is often
+reported without an explicit estimate of how much skill the data themselves permit,
+which leaves the underpowered-model and intrinsic-limit explanations entangled. And
+casting a rare class as a hard category discards the elevated-risk signal that is
+the actionable part of the forecast.
+
+This project occupies that opening for monthly agricultural drought over India. It
+frames the task as calibrated risk estimation, reports an ensembled elevated-risk
+map with documented recall and false-alarm behaviour, and reads its skill against a
+quantified predictability ceiling rather than in isolation. One part of the gap it
+does not close: supplying the model with dynamical-forecast information about the
+target period, the direction discussed above, remains future work whose benefit
+here is untested. The next chapter formalises the problem and develops the model
+used to address it.

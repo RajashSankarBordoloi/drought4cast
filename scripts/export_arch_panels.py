@@ -33,13 +33,20 @@ from scripts.viz_architecture import (BASE, PREP_NPZ, parse_input_range,
                                        get_input_slabs, get_output_slabs)
 
 
-def _save_map(img, mask, cmap, out_path, vmin=None, vmax=None):
-    """Save a single (129,135) map as a tight, transparent, axis-free PNG.
+# Opaque dark backdrop for the out-of-region (non-land) pixels. This makes the
+# India landmass clearly identifiable against both colormaps (viridis inputs and
+# Reds outputs) and turns each slab into a solid card, so stacked slabs occlude
+# cleanly instead of showing through transparent gaps.
+DARK_BG = "#3A3D42"
 
-    Non-land pixels (NaN) are fully transparent; the colormap fills only land.
+
+def _save_map(img, mask, cmap, out_path, vmin=None, vmax=None):
+    """Save a single (129,135) map as a tight, axis-free PNG on a dark backdrop.
+
+    Non-land pixels (NaN) are painted DARK_BG (opaque); the colormap fills land.
     """
     cmap_obj = matplotlib.colormaps[cmap].copy()
-    cmap_obj.set_bad(alpha=0.0)
+    cmap_obj.set_bad(color=DARK_BG, alpha=1.0)
     masked = np.ma.masked_invalid(img)
     h, w = img.shape
     fig = plt.figure(figsize=(w / 100, h / 100), dpi=100)
@@ -47,7 +54,7 @@ def _save_map(img, mask, cmap, out_path, vmin=None, vmax=None):
     ax.axis("off")
     ax.imshow(masked, cmap=cmap_obj, origin="lower", vmin=vmin, vmax=vmax,
               interpolation="nearest")
-    fig.savefig(out_path, dpi=200, transparent=True, pad_inches=0)
+    fig.savefig(out_path, dpi=200, transparent=False, pad_inches=0)
     plt.close(fig)
 
 
