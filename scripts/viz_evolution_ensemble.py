@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # scripts/viz_evolution_ensemble.py
-"""View-1 fixed-INPUT forecast evolution from the deployed ENS-cal prediction npz.
+"""View-1 fixed-INPUT forecast evolution from the deployed calibrated ensemble prediction npz.
 
 For ONE fixed input window, show how the forecast evolves as the target month moves
 further out: lead1 predicts t+1, lead2 predicts t+2, lead3 predicts t+3 — all from the
@@ -9,7 +9,7 @@ fixes the TARGET and varies the lead): here we fix the INPUT and vary the target
 
 The existing scripts/viz_evolution.py does this concept but forward-passes single-seed
 (seed_42) checkpoints. This version reads predictions_mamba_dual_lead{1,2,3}.npz directly,
-so it reflects the DEPLOYED calibrated 5-seed ensemble (ENS-cal), offline/CPU — no GPU.
+so it reflects the DEPLOYED calibrated 5-seed ensemble (calibrated ensemble), offline/CPU — no GPU.
 
 Lead alignment is by the `input_ranges` STRING (same input-window string across the three
 npz ⇒ same fixed 6-month input), NOT by raw index. For input 'Feb 2018 – Jul 2018':
@@ -114,7 +114,7 @@ def main():
         for s in ax.spines.values():
             s.set_visible(False)
 
-    fig.suptitle(f"Fixed-input forecast evolution  (ENS-cal)\n"
+    fig.suptitle(f"Fixed-input forecast evolution  (calibrated ensemble)\n"
                  f"Input window: {inp}  |  columns = forecasts 1/2/3 months out",
                  fontsize=11, y=0.995)
     fig.legend(handles=[

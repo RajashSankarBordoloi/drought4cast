@@ -180,7 +180,14 @@ def compute_importance(n_repeats: int, device: str) -> dict:
             model = DroughtMamba(cfg).to(device)
             ck    = torch.load(ckpt_path(seed, lead),
                                map_location=device, weights_only=False)
-            model.load_state_dict(ck["model_state"])
+            # Deployed mamba_dual checkpoints predate the (unused-at-inference)
+            # cascade_head, so load non-strictly — but guard that the ONLY
+            # mismatch is cascade_head, never a silently-wrong architecture.
+            missing, unexpected = model.load_state_dict(ck["model_state"],
+                                                        strict=False)
+            assert not unexpected, f"unexpected keys: {unexpected}"
+            assert all(k.startswith("cascade_head") for k in missing), \
+                f"unexpected missing keys: {missing}"
             model.eval()
 
             val_loader = DataLoader(val_ds, batch_size=4,

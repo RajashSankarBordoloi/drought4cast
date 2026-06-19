@@ -1,0 +1,160 @@
+% =====================================================================
+%  Discussion
+%  See OUTLINE.md (§ Discussion) for what belongs in this chapter, what to
+%  leave out, and the intended flow. Write prose only; pull facts from
+%  content.md. Cite with \citep{key}/\citet{key}. Reference figures with
+%  \cref{fig:...}, tables with \cref{tab:...}, equations with \cref{eq:...}.
+% =====================================================================
+\chapter{Discussion}
+\label{ch:discussion}
+
+The previous chapter established what the model does; this one asks what it means.
+The thesis this report set out to defend was that a calibrated two-stream Mamba
+model can produce reliable, spatially coherent elevated-risk maps for monthly
+agricultural drought over India---beating statistical and deep-learning baselines on
+long-lead discrimination and probabilistic skill---while honestly characterising the
+data-imposed predictability ceiling that bounds any model on this task. The results
+support both halves of that claim, and the value and the limit are best understood
+together rather than as a positive headline followed by caveats.
+
+\section{What the model actually is}
+
+The single most clarifying interpretation of the results is that DroughtMamba is, at
+its core, \emph{learned persistence plus calibration}. The categorical evidence is
+unambiguous: hard persistence matches the model's HSS at lead~1 and is not beaten on
+that metric at any lead (\cref{sec:baselines}), and the permutation analysis
+(\cref{sec:ablations}) shows the model leaning most heavily on the current
+soil-moisture percentile. This is not a disappointment to be explained away---it is
+the correct solution to the problem as posed. The task is ``given that drought is
+\emph{here} now, where does it go,'' and the persistence channels are the spatial
+anchor that makes that question answerable (\cref{sec:model}); removing them does not
+free capacity but collapses the forecast onto a mislocated climatological prior.
+
+Where the model genuinely adds value beyond persistence is exactly where the
+narrative spine places it: in \emph{calibrated, long-lead, probabilistic} skill. A
+hard-persistence forecast carries no usable ranking of risk---its AUC sits at chance
+(\cref{sec:baselines})---and the deep-learning baselines that do rank well at short
+lead lose that ability within two months. DroughtMamba is the only method that keeps
+both discrimination (long-lead AUC) and proper-score skill (positive RPSS at every
+lead) intact, and temperature scaling does much of that work, turning an
+over-confident raw network into reliable probabilities (\cref{sec:headline}). The
+model's contribution is therefore not that it predicts something persistence cannot,
+but that it expresses what \emph{is} predictable as a trustworthy probability a
+decision-maker can act on---which is precisely the gap identified in
+\cref{ch:background}.
+
+\section{Revisiting the objectives}
+
+Read against the five objectives of \cref{ch:intro}, the results resolve each, and in
+a way that keeps value and honesty in balance. The calibrated model
+(objective~1) is delivered and is reliable, but is correctly understood as a
+persistence-and-calibration learner rather than an onset predictor. The
+elevated-risk map (objective~2) is the clearest success: a $6$--$13\times$ lift
+over base rate with a tunable, documented recall/false-alarm trade-off
+(\cref{sec:elevrisk}) is an output no deterministic baseline can provide, and it is
+the form in which the forecast is actually useful. The advantage over four baselines
+(objective~3) is real but specific---it is a \emph{long-lead} advantage in
+discrimination and probabilistic skill, not a uniform dominance, and the report is
+careful not to claim a short-lead categorical win that persistence in fact ties. The
+characterisation of the ceiling (objective~4) is, in the end, as much the
+contribution as the model itself: the systematic null result of \cref{sec:ceiling}
+is what licenses the claim that the limit is the data, not the architecture. And the
+ablations (objective~5) explain the skill that exists---the ordinal loss, the
+dual stream at long lead, the teleconnection channels acting through calibration, and
+the persistence anchor---so that the design is understood rather than merely tuned.
+
+\section{Why onset prediction is hard}
+
+The model's central limitation---it adjusts and propagates an existing drought state
+rather than predicting onset from precursors---is a property of the problem, not a
+defect of the network. Three facts converge on this. The training record contains
+only on the order of thirty-nine country-scale onset events, far too few to learn a
+precursor mapping. With a six-month input window and a three-month lead, the slow
+build-up of the ocean--atmosphere drivers that precede a drought falls largely
+\emph{outside} the information the model is given. And the de-seasonalised anomaly is
+itself only predictable for about two months, a physical horizon no architecture can
+extend from the same inputs. Crucially, the failure is one of decision rule more than
+of signal: on truly severe pixels the model assigns several times the climatological
+severe probability, real information that the \texttt{argmax} rule discards because
+severe drought is rare. This is why the output is framed as an elevated-risk map
+read at a low threshold rather than as a hard class---the same reframing that turns an
+apparent failure into the usable lift of \cref{sec:elevrisk}.
+
+A related point of interpretation concerns the appearance of the forecasts. The
+elevated-risk field broadens and softens as lead grows (\cref{sec:baselines}). This
+blurring is not a loss of competence but the correct behaviour of a
+probability forecast under declining predictability: a proper scoring rule rewards
+spreading probability mass as the future becomes less certain. Attempts to keep the
+maps visually crisp at long lead were tried and degraded skill or mislocated the
+drought entirely. The forecasts are therefore best read as exceedance-probability
+regions rather than as sharp boundaries.
+
+A second aspect of the same behaviour is how little the maps change with lead when
+the forecasts are read from a fixed input window. Because the recent drought-state
+channels are the dominant input at every lead, and because a fixed window presents the
+same last observed month---the anchor the forecast leans on---to all three lead
+horizons, the one-, two- and three-month maps can look nearly alike even as the
+observed drought is on the move. The network has no mechanism to advance the drought
+state forward in time; at longer lead it mainly softens that anchor and regresses
+toward climatology rather than relocating it. The tendency is measurable: across the
+test set the predicted drought footprint retains roughly $0.8$--$0.95$ spatial overlap
+with the last observed state at all three leads, while the observed footprint can fall
+to about $0.3$ overlap with that state by lead three. This is not inertia. At short
+lead the anchor is genuinely the best available predictor---the observed state has
+barely moved---so leaning on it is the faithful use of the strongest signal, and it is
+precisely what gives the model the correct spatial localisation that a climatological
+baseline lacks. It becomes a limitation only at long lead, once the drought has evolved
+away from the anchor. Where the input itself carries a developing signal, the per-lead
+forecasts do deviate from persistence and track genuine spatial change across all three
+classes (\cref{fig:evolution}); supplying the missing forward information---most
+directly through dynamical seasonal-forecast inputs for the target month---is the
+natural route to forecasts that evolve as the drought does, and is left to future work.
+
+\section{Where it works and where it fails}
+
+Skill is strongly conditional, and the honest version of the forecast states the
+conditions. Geographically, it is strong over the Indo-Gangetic Plain and central
+India and fails over arid northwest India, where onset AUC is near chance
+(\cref{fig:zone}). The reason is definitional: a soil-moisture percentile measures
+dryness relative to a pixel's own climatology, and over land that is arid by default
+this rank conveys little about agricultural drought. This is not a failure to fix by
+training harder but a region where the chosen drought definition does not apply, and
+the map surfaces it as an explicit unreliability mask (\cref{ch:implementation}).
+By regime, skill follows physical predictability: it is highest in La~Ni\~na months
+and in winter, when the land-surface anomaly is established and externally forced, and
+lowest during the active monsoon (\cref{fig:temporal}). By lead, it degrades
+gracefully and predictably---the forecast is most trustworthy at one month and should
+be read with widening uncertainty at two and three.
+
+\section{Limitations and threats to validity}
+
+Several limitations bound how strongly these results should be read. The most
+important is statistical: the test period is small in effective terms
+($N_{\mathrm{eff}}\approx15$), so the zone- and regime-stratified numbers
+(\cref{sec:whenwhere}) rest on a handful of onset months each and are indicative
+rather than significant---the geography and ordering are trustworthy, the precise
+values are not. A second threat is covariate shift: the test period was anomalously
+wet, with the severe-class frequency roughly halved relative to training, so the model
+is evaluated on a regime it did not see, and absolute skill could differ in a drier
+test era. Third, the RPSS figures use a \emph{training}-climatology reference, which
+is the standard a-priori choice but is generous on a wetter test period; under a
+test-period climatology---an oracle reference the forecaster could not have known---the
+lead-3 RPSS would fall from positive to approximately zero. This does not change the
+model-versus-baseline comparison, which uses the same reference for all methods, but
+it does mean the absolute long-lead probabilistic skill should be read as modest. A
+fourth limitation is in the label itself: GLEAM root-zone soil moisture agrees with
+in-situ measurements only moderately, which places a noise floor under any
+model trained against it and reinforces the measurement-floor framing. Finally, the
+baselines are single runs while the final model is an ensemble; the report controls
+for this by using the per-seed mean for the head-to-head comparison
+(\cref{sec:baselines}), but the distinction should be kept in mind.
+
+These limitations are consistent with, rather than in tension with, the central
+finding. The same lesson---that on a data-limited geophysical forecasting problem the
+gains come from ensembling and calibration rather than from a larger or cleverer
+architecture---was reported for the IceNet sea-ice system \citep{andersson2021icenet},
+which saw only marginal benefit from large-scale simulation pretraining. That external
+corroboration strengthens the interpretation that DroughtMamba has saturated against a
+data ceiling, not a modelling one. The next chapter draws these threads into a summary
+of what was established and the single direction that could, in principle, raise the
+ceiling.

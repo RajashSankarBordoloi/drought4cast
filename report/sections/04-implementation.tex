@@ -1,0 +1,151 @@
+% =====================================================================
+%  System Design and Implementation
+%  See OUTLINE.md (§ System Design and Implementation) for what belongs in this chapter, what to
+%  leave out, and the intended flow. Write prose only; pull facts from
+%  content.md. Cite with \citep{key}/\citet{key}. Reference figures with
+%  \cref{fig:...}, tables with \cref{tab:...}, equations with \cref{eq:...}.
+% =====================================================================
+\chapter{System Design and Implementation}
+\label{ch:implementation}
+
+\Cref{ch:methodology} presented the forecasting method as a design; this chapter is
+concerned with realising it as a working system. The two are not the same problem.
+Composing the trained components into a single pipeline, making the ensemble and its
+post-hoc calibration behave correctly, and keeping the whole apparatus reproducible
+across dozens of runs each demanded decisions the methodology never had to face.
+Several carried real trade-offs, and one exposed a failure worth dwelling on:
+mixed-precision training silently disabled the temperature fit, an issue taken up in
+\cref{sec:challenges}. The design rationale itself is not revisited.
+
+\section{System overview}
+\label{sec:sysoverview}
+
+The forecaster is not a single trained network but a short chain of decoupled
+stages. Preprocessing converts the gridded source series into the windowed tensor
+dataset of \cref{ch:methodology}. Training fits the DroughtMamba network
+(\cref{sec:model}) independently for each lead and each random seed, yielding
+fifteen checkpoints in all: three leads, five seeds apiece. Calibration then fits
+one scalar temperature per checkpoint against the validation split, and inference
+averages the resulting calibrated probabilities into the ensemble forecast written
+to disk. \Cref{fig:architecture} traces one forecast through the network, from the
+six-month input window to the calibrated severe-risk map.
+
+This separation is deliberate. Keeping calibration and ensembling at inference,
+rather than folding them into the weights, lets the same fifteen checkpoints be
+re-thresholded, re-calibrated, or recombined for ablation without retraining
+anything. The rest of this chapter relies on that flexibility repeatedly.
+
+% Vector PDF from scripts/architecture_figure.tex (built by
+% scripts/build_architecture_figure.sh); resolves via \graphicspath to
+% figures/arch/architecture.pdf.
+\begin{figure}[t]\centering
+  \includegraphics[width=0.98\linewidth]{arch/architecture}%
+  \caption{End-to-end architecture of DroughtMamba. The six-month, $31$-channel
+  input window is embedded per timestep and encoded by a dual-stream temporal Mamba
+  (a full-window stream and a recent-window stream merged by a learned gate). The
+  encoded state is refined spatially and fused with a last-month persistence anchor,
+  and the head projects the result to a per-pixel severe-drought probability map,
+  shown here for leads~1--3. Temperature scaling and five-seed probability averaging
+  (\cref{sec:calibration}) are applied after the network to form the final
+  elevated-risk forecast. Input and output panels are real maps from the 2018--19
+  Indian drought (inputs to October~2018; forecasts for November~2018 through
+  January~2019).}
+  \label{fig:architecture}
+\end{figure}
+
+\section{Compute and the Mamba kernel}
+
+The temporal core depends on the Mamba selective-scan kernel, which
+is implemented only for CUDA. This is the dominant infrastructure constraint: the
+model and every evaluation script that forwards it must run on a GPU node, because
+the kernel has no CPU implementation. Training and evaluation therefore run as scheduled
+cluster jobs inside a dedicated environment, on a single NVIDIA~A2 (16\,GB) GPU per
+job.
+That $16$\,GB budget is modest for deep learning, which makes mixed-precision
+(AMP/fp16) training a near-necessity rather than a mere optimisation: it was
+adopted to fit the model and batches comfortably in memory and to speed up each
+run. That decision bought efficiency but was also the source of the calibration
+bug described in \cref{sec:challenges}, the kind of trade-off that only surfaces in
+implementation.
+
+\section{Reproducibility and experiment discipline}
+\label{sec:repro}
+
+Because the headline gains on this problem come from ensembling and careful
+selection rather than from any single lucky run, the comparisons are only as
+trustworthy as the discipline behind them. Promising changes were re-run over five
+seeds and judged against a fixed five-seed reference; a change was accepted only when
+it beat that reference at all three leads, or at least regressed none. Holding the
+bar there was deliberate. On a test set this small, an improvement smaller than the
+seed-to-seed spread cannot be told apart from noise, and a looser rule would have
+waved such improvements through as real.
+
+The same discipline shaped the architecture, which was reached by an iterative
+search rather than fixed in advance. Elaborations beyond the final backbone---deeper
+Mamba stacks, a wider atrous-convolution receptive field, and others---were built and
+evaluated, each kept on record whether or not it was adopted. None earned its place
+against the final model. Recording every attempt kept the search auditable and
+stopped settled questions from being reopened; the quantitative basis for each
+rejection is given in \cref{ch:experiments}.
+
+\section{The final inference pipeline}
+\label{sec:inference}
+
+The final forecaster reuses the five single-seed DroughtMamba checkpoints per
+lead; nothing is retrained to build it. At inference, each seed's probabilities are
+calibrated and then averaged into the ensemble forecast for that lead
+(\cref{eq:ensemble}). That forecast is computed once and becomes the single
+reference for every downstream evaluation and figure, so that all reported numbers
+trace back to one set of predictions rather than to live forward passes. Building
+the ensemble at inference, rather than as a trained mixture, keeps the cost to a
+handful of forward passes and leaves the threshold and calibration choices
+adjustable after the fact---the same flexibility that makes the forecast's decision
+threshold configurable below.
+
+The model's native output is a calibrated probability over the three drought
+classes, and keeping it in that form is deliberate. A hard class follows immediately
+by taking the argmax, and is reported for comparability with categorical baselines.
+But that reading alone under-detects severe drought, the rarest and most
+consequential class, because a pixel can carry substantial severe-drought risk
+without severe being its single most likely outcome. The elevated-risk map reads the
+same probabilities through a tunable threshold on the calibrated $P(\mathrm{SEV})$,
+surfacing exactly that risk; the recall and false-alarm rates at each setting are
+reported so that a sensitive or a conservative operating point can be chosen with the
+trade-off in view. Both are readings of one probabilistic forecast, and it is the
+probability that makes the more sensitive one possible. The forecast is presented with its limits attached: zone-specific
+reliability, an explicit caveat over arid northwest India where the percentile-based
+drought definition breaks down, and a statement of how skill decays with lead time.
+The evidence for each---the zone breakdown, the northwest failure, the lead-time
+degradation---is given in \cref{ch:experiments}. The intent is that these limits
+travel with the forecast rather than being left for a reader to discover.
+
+\section{Implementation challenges}
+\label{sec:challenges}
+
+The implementation problem worth dwelling on came not from the model but from the
+precision it was trained in, and it is the kind of failure the design could not have
+anticipated because it lives in how the system runs rather than in what it computes.
+The $16$\,GB GPU did not hold the model comfortably in full precision, so training
+used mixed precision. That choice was made for memory, but it quietly changed the
+numerics of a step that had nothing to do with memory. The temperature that
+calibrates the validation probabilities is found by a grid search that minimises a
+cross-entropy. In fp16, summed over roughly a million pixels, that cross-entropy
+overflowed to NaN; every candidate temperature then compared equal, and the search
+fell back to its default of $T=1.0$, calibration that silently did nothing. Nothing
+crashed, and the numbers it produced looked plausible, which is exactly what makes
+this class of failure dangerous.
+
+What contained it was the structure of the pipeline rather than luck. Calibration at
+evaluation time, the path that produces every reported number, always runs in full
+precision and was never reached by the overflow, so the published results were
+correctly calibrated throughout. The in-training fit was repaired by promoting its
+logits to full precision before the reduction. That is the transferable lesson:
+under mixed precision, a reduction feeding a fitted scalar must be computed in full
+precision, or it fails quietly instead of loudly. It is a concrete instance of the
+cost carried by the memory-driven move to fp16, the sort of trade-off that surfaces
+only in implementation.
+
+With the system built, made reproducible, and the hidden cost of its mixed-precision
+training understood, the next chapter puts the final ensemble to the test---against
+baselines, across leads and regimes, and through the ablations that establish what
+actually drives its skill.

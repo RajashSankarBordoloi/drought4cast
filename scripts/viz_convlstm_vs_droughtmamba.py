@@ -1,24 +1,30 @@
 #!/usr/bin/env python3
 # scripts/viz_convlstm_vs_droughtmamba.py
-"""Map-level head-to-head: ConvLSTM vs DroughtMamba P(SEV), all leads, one target month.
+"""Map-level head-to-head: ConvLSTM vs DroughtMamba, all leads, one target month.
 
-For a fixed TARGET month, show the elevated-risk P(SEV) map each model produces when
-forecasting that month 1 / 2 / 3 months ahead, against the ground-truth class map. This
-makes the quantitative story visible: ConvLSTM's onset-AUC collapses with lead
-(0.907->0.711->0.591) while DroughtMamba holds (0.899->0.870->0.843) -- so ConvLSTM's
-P(SEV) should grow diffuse / mislocated at L2/L3 while DroughtMamba stays sharp.
+Two companion views (select with --mode):
+  psev  -- elevated-risk P(SEV) probability maps (the calibrated product the paper leads on)
+  class -- argmax predicted-class maps (SEV/MOD/ND), the discrete decision-rule output
+
+For a fixed TARGET month, show what each model produces when forecasting that month
+1 / 2 / 3 months ahead, against the ground-truth class map. This makes the quantitative
+story visible: ConvLSTM's onset-AUC collapses with lead (0.907->0.711->0.591) while
+DroughtMamba holds (0.899->0.870->0.843) -- so ConvLSTM grows diffuse / mislocated at
+L2/L3 while DroughtMamba stays sharp.
 
 Reads predictions_{convlstm,mamba_dual}_lead{1,2,3}.npz (same schema; ConvLSTM grids are
 produced by scripts/generate_convlstm_predictions.py). Layout 3 rows x 3 cols:
   row 0 = Ground Truth class (SEV/MOD/ND)   col = Lead 1 | Lead 2 | Lead 3
-  row 1 = ConvLSTM P(SEV)
-  row 2 = DroughtMamba P(SEV)
-Each P(SEV) panel is annotated with mean P(SEV) on the true-SEV pixels (detection strength).
+  row 1 = ConvLSTM    (P(SEV) | predicted class)
+  row 2 = DroughtMamba(P(SEV) | predicted class)
+psev panels annotate mean P(SEV) on the true-SEV pixels (detection strength); class panels
+annotate SEV recall (fraction of true-SEV pixels assigned SEV by argmax) -- the class
+analog, which exposes the known argmax under-detection of the rare SEV class.
 
 NOTE: ConvLSTM is single-seed (seed 42); DroughtMamba is the deployed calibrated 5-seed
 ensemble -- same single-run-vs-ensemble caveat as the metrics table.
 
-Usage: python scripts/viz_convlstm_vs_droughtmamba.py [--target "Nov 2016"]
+Usage: python scripts/viz_convlstm_vs_droughtmamba.py [--target "Feb 2019"] [--mode class]
 """
 from __future__ import annotations
 import argparse, os, sys
@@ -48,21 +54,15 @@ def masked(arr, m, fill=np.nan):
 def load(model: str, lead: int) -> dict:
     d = np.load(os.path.join(BASE, f"predictions_{model}_lead{lead}.npz"),
                 allow_pickle=True)
-    return {"psev": d["probs_sev"], "tc": d["true_class"], "mask": d["mask"].astype(bool),
+    return {"psev": d["probs_sev"], "pc": d["pred_class"], "tc": d["true_class"],
+            "mask": d["mask"].astype(bool),
             "dates": [str(x) for x in d["target_dates"]],
             "inputs": [str(x) for x in d["input_ranges"]]}
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--target", default="Nov 2016", help="target month, e.g. 'Nov 2016'")
-    args = ap.parse_args()
-    tgt = args.target
-
-    conv = {L: load("convlstm", L) for L in LEADS}
-    mamb = {L: load("mamba_dual", L) for L in LEADS}
+def build_figure(conv: dict, mamb: dict, tgt: str, mode: str):
+    """mode in {'psev','class'}; returns the matplotlib Figure."""
     mask = mamb[1]["mask"]
-
     fig, axes = plt.subplots(3, 3, figsize=(11, 10))
     psev_im = None
     for col, L in enumerate(LEADS):
@@ -80,15 +80,24 @@ def main():
         ax.set_title(f"Lead {L} ({L}-mo ahead)\nInput: {mamb[L]['inputs'][im]}\n"
                      f"Ground Truth (SEV={sev_frac:.1f}%)", fontsize=8)
 
-        # rows 1-2: P(SEV) for ConvLSTM, DroughtMamba
+        # rows 1-2: ConvLSTM, DroughtMamba
         for row, (name, store, idx) in enumerate(
                 [("ConvLSTM", conv[L], ic), ("DroughtMamba", mamb[L], im)], start=1):
-            psev = store["psev"][idx]
-            on_sev = float(psev[sev_px].mean()) if sev_px.any() else float("nan")
             ax = axes[row, col]
-            psev_im = ax.imshow(masked(psev, valid), cmap=PSEV_CMAP, vmin=0, vmax=0.5,
-                                origin="lower", interpolation="nearest")
-            ax.set_title(f"{name}  P(SEV)\nmean on true-SEV px = {on_sev:.3f}", fontsize=8)
+            if mode == "psev":
+                psev = store["psev"][idx]
+                on_sev = float(psev[sev_px].mean()) if sev_px.any() else float("nan")
+                psev_im = ax.imshow(masked(psev, valid), cmap=PSEV_CMAP, vmin=0, vmax=0.5,
+                                    origin="lower", interpolation="nearest")
+                ax.set_title(f"{name}  P(SEV)\nmean on true-SEV px = {on_sev:.3f}",
+                             fontsize=8)
+            else:  # class
+                pc = store["pc"][idx].astype(int)
+                recall = float((pc[sev_px] == 0).mean()) if sev_px.any() else float("nan")
+                ax.imshow(masked(pc, valid), cmap=CLS_CMAP, norm=CLS_NORM,
+                          origin="lower", interpolation="nearest")
+                ax.set_title(f"{name}  predicted class\nSEV recall = {recall:.2f}",
+                             fontsize=8)
 
     for ax in axes.ravel():
         ax.set_xticks([]); ax.set_yticks([])
@@ -96,26 +105,61 @@ def main():
             s.set_visible(False)
 
     # row labels
-    for row, lbl in enumerate(["Ground\nTruth", "ConvLSTM\nP(SEV)", "DroughtMamba\nP(SEV)"]):
+    second = "P(SEV)" if mode == "psev" else "predicted\nclass"
+    for row, lbl in enumerate(["Ground\nTruth", f"ConvLSTM\n{second}",
+                               f"DroughtMamba\n{second}"]):
         axes[row, 0].set_ylabel(lbl, fontsize=10, rotation=90, labelpad=12)
         axes[row, 0].yaxis.set_visible(True); axes[row, 0].set_yticks([])
 
-    cbar = fig.colorbar(psev_im, ax=axes[1:, :], fraction=0.025, pad=0.02)
-    cbar.set_label("P(SEV)")
     fig.legend(handles=[Patch(fc="#a50f15", label="SEV"), Patch(fc="#fd8d3c", label="MOD"),
                         Patch(fc="#fee8c8", label="ND")],
                loc="upper right", ncol=3, fontsize=8, frameon=False)
-    fig.suptitle(
-        f"ConvLSTM vs DroughtMamba -- elevated-risk P(SEV), target {tgt}\n"
-        "columns = forecast lead; deeper/wider red where drought risk is flagged "
-        "(annotation = mean P(SEV) on true-SEV pixels, higher = better detection).\n"
-        "Full-test onset-AUC degrades far faster for ConvLSTM (0.90 -> 0.71 -> 0.59) than "
-        "DroughtMamba (0.90 -> 0.87 -> 0.84).  ConvLSTM single-seed; DroughtMamba deployed 5-seed ensemble.",
-        fontsize=10, y=0.985)
-    fig.tight_layout(rect=[0.03, 0, 0.92, 0.93])
+
+    if mode == "psev":
+        fig.suptitle(
+            f"ConvLSTM vs DroughtMamba -- elevated-risk P(SEV), target {tgt}\n"
+            "columns = forecast lead; deeper/wider red where drought risk is flagged "
+            "(annotation = mean P(SEV) on true-SEV pixels, higher = better detection).\n"
+            "Full-test onset-AUC degrades far faster for ConvLSTM (0.90 -> 0.71 -> 0.59) than "
+            "DroughtMamba (0.90 -> 0.87 -> 0.84).  ConvLSTM single-seed; DroughtMamba deployed 5-seed ensemble.",
+            fontsize=10, y=0.985)
+        # Lay out the 3x3 grid first, reserving a right margin, then place the
+        # colorbar in its own axis inside that margin so it cannot overlap the maps.
+        fig.tight_layout(rect=[0.03, 0, 0.90, 0.93])
+        p_top = axes[1, 2].get_position()
+        p_bot = axes[2, 2].get_position()
+        cax = fig.add_axes([p_top.x1 + 0.015, p_bot.y0, 0.018, p_top.y1 - p_bot.y0])
+        cbar = fig.colorbar(psev_im, cax=cax)
+        cbar.set_label("P(SEV)")
+    else:
+        fig.suptitle(
+            f"ConvLSTM vs DroughtMamba -- argmax predicted class, target {tgt}\n"
+            "columns = forecast lead; each panel is the discrete SEV/MOD/ND decision "
+            "(annotation = SEV recall, fraction of true-SEV pixels argmax-assigned SEV).\n"
+            "Argmax under-detects the rare SEV class (motivating the calibrated P(SEV) "
+            "product); DroughtMamba localises SEV better and holds it with lead.\n"
+            "ConvLSTM single-seed; DroughtMamba deployed 5-seed ensemble.",
+            fontsize=10, y=0.985)
+        fig.tight_layout(rect=[0.03, 0, 0.97, 0.92])
+    return fig
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--target", default="Feb 2019", help="target month, e.g. 'Feb 2019'")
+    ap.add_argument("--mode", default="psev", choices=["psev", "class"],
+                    help="psev = P(SEV) maps; class = argmax predicted-class maps")
+    args = ap.parse_args()
+    tgt = args.target
+
+    conv = {L: load("convlstm", L) for L in LEADS}
+    mamb = {L: load("mamba_dual", L) for L in LEADS}
+
+    fig = build_figure(conv, mamb, tgt, args.mode)
 
     safe = tgt.replace(" ", "_")
-    out = os.path.join(OUT_DIR, f"convlstm_vs_droughtmamba_{safe}.png")
+    suffix = "_class" if args.mode == "class" else ""
+    out = os.path.join(OUT_DIR, f"convlstm_vs_droughtmamba_{safe}{suffix}.png")
     fig.savefig(out, dpi=150, bbox_inches="tight", facecolor="white")
     print(f"saved {out}", flush=True)
 

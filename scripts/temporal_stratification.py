@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Temporal stratification of forecast skill for the DEPLOYED 5-seed ENS-cal ensemble.
+Temporal stratification of forecast skill for the DEPLOYED 5-seed calibrated ensemble.
 
   1. Calendar-month HSS — skill by forecast (target) month, Jan-Dec
   2. ENSO-phase HSS — skill during El Nino / La Nina / Neutral target months
@@ -11,7 +11,7 @@ deployed npz stores valid_t == target index + a human-readable target_dates), NO
 `valid_t + lead` — that offset was for the pre-2026-06-10 npz format. Offline/CPU.
 
 This recreates the (since-deleted) per-seed scripts/temporal_stratification.py against
-the deployed ENS-cal npz; the ENSO partition (n=27 LaNina / 7 ElNino / 37 Neutral at
+the deployed calibrated ensemble npz; the ENSO partition (n=27 LaNina / 7 ElNino / 37 Neutral at
 lead 1) is unchanged, only the HSS values reflect the deployed ensemble.
 
 Outputs:
@@ -132,7 +132,7 @@ def main():
         mh = results[str(lead)]["month_hss"]
         axes[0].plot(months, [mh[m]["hss"] for m in months], "-o", label=f"Lead {lead}", ms=5)
     axes[0].set_xticks(months); axes[0].set_xlabel("Forecast (target) month")
-    axes[0].set_ylabel("HSS"); axes[0].set_title("Calendar-month skill -- ENS-cal")
+    axes[0].set_ylabel("HSS"); axes[0].set_title("Calendar-month skill -- calibrated ensemble")
     axes[0].legend(fontsize=8); axes[0].grid(alpha=0.3)
 
     x = np.arange(len(PHASES)); width = 0.25
@@ -142,10 +142,10 @@ def main():
                     label=f"Lead {lead}")
     axes[1].set_xticks(x)
     axes[1].set_xticklabels([f"{p}\n(n={results['1']['phase_hss'][p]['n']})" for p in PHASES])
-    axes[1].set_ylabel("HSS"); axes[1].set_title("ENSO-phase skill -- ENS-cal")
+    axes[1].set_ylabel("HSS"); axes[1].set_title("ENSO-phase skill -- calibrated ensemble")
     axes[1].legend(fontsize=8); axes[1].grid(axis="y", alpha=0.3)
 
-    fig.suptitle("Temporal stratification -- deployed 5-seed ENS-cal (test 2016-2022)", y=1.02)
+    fig.suptitle("Temporal stratification -- deployed 5-seed calibrated ensemble (test 2016-2022)", y=1.02)
     fig.tight_layout()
     fig.savefig(OUTDIR / "temporal_stratification.png", dpi=110, bbox_inches="tight")
     print(f"Saved PNG:  {OUTDIR/'temporal_stratification.png'}")

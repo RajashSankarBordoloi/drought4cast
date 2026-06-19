@@ -1,0 +1,215 @@
+% =====================================================================
+%  Introduction
+%  See OUTLINE.md (§ Introduction) for what belongs in this chapter, what
+%  to leave out, and the intended flow. Write prose only; pull facts from
+%  content.md. Cite with \citep{key}/\citet{key}. Reference figures with
+%  \cref{fig:...}, tables with \cref{tab:...}, equations with \cref{eq:...}.
+% =====================================================================
+\chapter{Introduction}
+\label{ch:intro}
+
+Drought is the slowest of the major natural hazards. A flood or a cyclone
+announces itself within hours, whereas a drought builds quietly over weeks of
+deficient rainfall and is usually well established before its effects are visible
+in the field. The stage of this slow process that bears most directly on food
+production is \emph{agricultural} drought: the point at which moisture in the
+crop root zone falls far enough below its seasonal norm to stress growing plants.
+In India the stakes are unusually high. Close to half of the net sown area is
+rain-fed and depends on a single summer monsoon, so a shortfall of root-zone
+moisture during the growing season passes quickly into thinner harvests, strained
+rural incomes, and pressure on the relief, credit, and water-allocation systems
+that farming communities rely on. The major drought years of 2002, 2009, and
+2015--16 each cut deeply into agricultural output and touched the livelihoods of
+hundreds of millions of people.
+
+Forecasting is worthwhile because the costliest of these consequences are not yet
+fixed at the moment the deficit begins. The measures that soften a drought are
+decided ahead of time: a farmer weighing whether to sow a short-duration variety
+or wait, a reservoir operator setting how much storage to release, a district
+agency pre-positioning fodder, seed, or credit. Such decisions are taken weeks to
+a couple of months before the impact they are meant to guard against. A forecast
+that can indicate, at that horizon, where soil-moisture drought is likely to turn
+severe is therefore directly actionable. The qualification is trust: a false
+alarm spends scarce relief on a problem that never arrives, and a missed event
+leaves communities unprepared, so a forecast is only as useful as it is reliable.
+
+Producing such a forecast is hard for reasons intrinsic to the problem rather
+than incidental to any one method. What matters is not how wet the soil is but
+how far it departs from normal for the season, and once the large, highly
+predictable annual cycle is removed the signal that remains is both faint and
+short-lived. It consists mostly of the slowly draining memory of the present
+land-surface state, reinforced only weakly by large-scale climate patterns such
+as the El Ni\~no--Southern Oscillation and the Indian Ocean Dipole. That memory
+is brief: within about two months the land surface has largely forgotten its
+current condition, which sets a physical limit on how far ahead any model can
+usefully see. The observational record available for learning is itself short
+relative to the slow, spatially correlated way droughts unfold, and the case that
+matters most, the onset of severe drought where none yet exists, occurs only a
+handful of times within it. The binding constraint is therefore the information
+the data contain, not the capacity of the model. The work that follows is built
+around that fact.
+
+\section{Problem statement}
+
+The task this work sets itself is to turn that understanding into a usable monthly
+forecast. Across India, on a fine $0.25^{\circ}$ grid, the model looks one, two,
+and three months ahead and predicts how severe soil-moisture drought will be at
+each location. What it predicts is not how wet the soil is in absolute terms but
+how dry it is relative to what is normal for that place at that time of year. The
+distinction is the whole point. A low soil-moisture reading in the dry months
+before the monsoon is unremarkable, whereas the same reading after the monsoon
+marks a real deficit. Judging soil moisture against its own local, seasonal norm
+removes the predictable annual cycle and leaves the anomaly that decisions
+actually respond to. Because the useful information changes with how far ahead one
+looks, with the nearest horizon carried by the present state of the land and the
+longer ones by the slower drift of the drought field, a dedicated forecast is
+built for each of the three lead times.
+
+The forecast does not report a bare number. It sorts each location into one of
+three levels: \emph{severe} drought, where the soil is among the driest it has
+historically been for that place and season; \emph{moderate} drought, where it is
+clearly below normal but less extreme; and \emph{normal} otherwise. Three ordered
+levels, rather than a single continuous figure, match how the forecast is used,
+since relief, sowing, and water-allocation decisions are taken when conditions
+cross from one level into the next, not in response to a small change in a number.
+Severe drought is, by its nature, uncommon: it picks out only the worst tail of
+conditions, so at any given time it covers a small part of the country. That
+scarcity is built into what severe drought means, and it shapes how the forecast
+has to be expressed.
+
+Here the obvious approach runs into trouble. The straightforward way to report a
+forecast like this is to give each location its single most likely level. For an
+uncommon event that is misleading, because severe drought is seldom the most
+likely outcome at any one place even when its chances have risen sharply. Reported
+that way, the forecast would show almost no severe drought anywhere and appear to
+fail, while the real signal, that the risk is climbing, goes to waste. The
+shortcoming is in how the forecast is read, not in the forecast itself. This work
+therefore reports the risk directly: at each location it gives the chance that
+drought will reach the severe level, drawn as a map of where that risk is raised.
+Such a map can be read with more or less caution, trading a fuller catch of true
+events against a greater number of false alarms, the same balance between wasted
+relief and unguarded communities set out earlier. For such a forecast to guide a
+decision it has to be trustworthy in a precise sense. When it says severe drought is likely, severe drought should follow about
+as often as claimed, so the figure can be acted on and not merely used to rank one
+place against another. Treating the task as estimating a trustworthy risk, rather
+than forcing a single verdict at every location, is part of how the problem is
+defined and not a matter of presentation. It is what lets a rare, high-stakes, and
+only partly predictable event be forecast in a form a decision-maker can use.
+
+\section{Limitations of existing approaches}
+
+Drought forecasting has a long quantitative tradition. Standardized indices such
+as the SPI and SPEI~\citep{mckee1993spi,vicenteserrano2010spei} placed
+meteorological and agricultural drought on a common statistical footing, and
+data-driven methods, from gradient-boosted trees~\citep{chen2016xgboost} to
+spatiotemporal networks in the mould of ConvLSTM~\citep{shi2015convlstm}, have
+since sharpened how drought patterns are extracted from gridded climate records.
+Where this body of work tends to stop short is in delivering a probability a
+decision-maker can trust. Skill is most often reported with deterministic scores
+that ask only whether the predicted category matched the observed one, and where a
+model does produce probabilities they are frequently left uncalibrated. The
+omission is consequential, because modern neural networks are known to be
+systematically overconfident~\citep{guo2017calibration}: an uncalibrated
+``seventy percent chance of severe drought'' need not verify anywhere near seventy
+percent of the time, which is precisely the property a risk-based decision relies
+on. That calibration is both attainable and worthwhile is clear from probabilistic
+forecasting in neighbouring fields. The IceNet sea-ice
+system~\citep{andersson2021icenet} couples a multi-class target with post-hoc
+calibration and seed-ensembling, and finds, notably, that its gains come from
+ensembling rather than from a larger network. Data-driven drought forecasting has
+been slower to take up that calibrated, probabilistic framing.
+
+Two further limitations bear directly on the task here. The first is how skill is
+interpreted. A monthly soil-moisture anomaly holds only so much predictable
+signal, and that signal thins as the lead lengthens, yet scores are commonly
+reported in absolute terms, without an estimate of how much skill the data
+themselves allow. Lacking that reference, one cannot tell whether a weak long-lead
+number reflects an underpowered model or an intrinsic limit, and the instinctive
+response, reaching for a larger architecture, is wasted effort when the constraint
+is the data rather than the model. The second is the form of the output. Treating
+drought as a hard classification and reporting only the single most likely
+category suppresses a rare class such as severe drought even when its predicted
+probability has clearly risen, discarding the very signal a warning system exists
+to surface. Beyond these, one route aimed directly at the lead-time barrier is
+visible in recent work: hybrid systems that feed a learned model with
+dynamical-forecast inputs for the period being predicted~\citep{lesinger2025hybrid}.
+That study reports skillful root-zone soil-moisture forecasts at sub-seasonal
+range, a shorter horizon and a different target than monthly agricultural drought,
+and it depends on an operational dynamical-forecast feed; it marks a direction
+more than a ready-made solution.
+
+Taken together, these points, rather than any single competing system, define the
+gap this work occupies. It treats monthly drought over India as a calibrated
+risk-estimation problem, reads its own skill against the limit the data impose
+instead of in isolation, and points to the dynamical-input route as the step aimed
+most directly at the remaining barrier, while leaving its actual benefit for this
+task an open question. The detailed comparison with prior methods is deferred to
+\cref{ch:background}; here it is enough to motivate the approach.
+
+\section{Objectives and contributions}
+
+That gap sets the aim of this work: a monthly drought-risk forecast for India that
+a decision-maker can act on, together with an honest account of how far the
+available data let any model go. The value claim and the limit claim are meant to
+stand together, and the contributions, each substantiated in
+\cref{ch:experiments}, reflect both:
+
+\begin{enumerate}
+  \item \textbf{DroughtMamba}, a calibrated deep-learning model for three-class
+    monthly agricultural-drought severity over India at leads one to three. It is
+    deliberately compact (about $44$K parameters): enlarging it brought no
+    consistent gain across the experiments reported here, which points to the
+    amount of usable data, rather than model capacity, as the binding constraint
+    at this scale (\cref{ch:experiments}).
+
+  \item A \textbf{calibrated elevated-risk map}: reliable per-pixel
+    probabilities of severe drought, with documented threshold, recall, and
+    false-alarm trade-offs, reaching a six- to thirteen-fold lift over the base
+    rate at the operational threshold. Because the output is a tunable probability
+    rather than a single fixed label, it can be matched to a user's own tolerance
+    for missed events against false alarms, which a deterministic forecast does not
+    express.
+
+  \item A \textbf{long-lead advantage over four baselines} (persistence,
+    climatology, gradient-boosted trees, and a convolutional-recurrent network) in
+    both discrimination and probabilistic skill, best-or-tied on eight of nine
+    metric--lead combinations, with the margin concentrated at the longer leads,
+    where the baselines fall off most steeply.
+
+  \item A \textbf{characterisation of the data-imposed predictability ceiling}: a
+    limited effective sample size, few independent spatial regions, a strong
+    persistence-over-onset asymmetry, an anomaly horizon of roughly two months, and
+    a shift in climate between the training and test periods, together with a
+    measurement-floor framework that explains why a systematic architecture search
+    saturates against this limit rather than against the model.
+
+  \item A set of \textbf{ablations and feature-importance analyses} that isolate
+    what actually drives skill: the ordinal proper-scoring loss term (essential),
+    the dual temporal stream and the teleconnection channels (justified at the
+    longest lead), temperature scaling, and the persistence channels that act as a
+    spatial anchor.
+\end{enumerate}
+
+This framing is honest about what the model is and is not. Its skill comes from
+learning persistence and calibrating it well, not from anticipating onset from
+precursors, which the data here show to be close to unpredictable at these leads.
+The contributions therefore claim a calibrated forecast and a characterised limit,
+not accurate onset forecasting.
+
+\section{Report organization}
+
+The remainder of the report develops and substantiates these claims.
+\Cref{ch:background} sets out the technical background needed to read what follows:
+drought indices, skill and proper-scoring metrics, state-space sequence models, and
+calibration. It also positions the work against the related literature and closes
+on the specific gap it fills. \Cref{ch:methodology} formalises the forecasting
+problem, describes the data and its predictability limits, and motivates the
+DroughtMamba architecture and training objective. \Cref{ch:implementation} turns to
+the system design and the engineering decisions that made the model reproducible and straightforward to run. \Cref{ch:experiments} reports the experiments: the baselines, the
+headline calibrated-ensemble results, the elevated-risk and verification metrics,
+skill broken down by region and by climate regime, the ablations, and the negative
+results that map the ceiling. \Cref{ch:discussion} interprets these findings
+against the original problem and sets out the limitations, and \cref{ch:conclusion}
+draws the contributions together and discusses the fusion of dynamical-forecast
+inputs, the direction aimed most directly at the ceiling, which this work
+identifies but does not test.
