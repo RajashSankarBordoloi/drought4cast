@@ -5,32 +5,43 @@ Spatiotemporal deep learning for monthly agricultural drought severity forecasti
 Forecasts 3-class drought severity (ND / MOD / SEV) at 0.25° resolution using gridded
 land-surface and atmospheric predictors (1981–2022), with calibrated probabilistic output.
 
-## Key results (mamba_dual, 5-seed, test set 2016–2022)
+## Key results (deployed model: 5-seed calibrated ensemble, test set 2016–2022)
 
-| Lead | HSS | CRPSS (calibrated) | AUC P(SEV) | onset_recall @ thr=0.20 |
-|------|-----|--------------------|------------|-------------------------|
-| 1 mo | 0.4488 ± 0.003 | 0.3697 ± 0.013 | 0.893 ± 0.026 | 0.345 ± 0.109 |
-| 2 mo | 0.2721 ± 0.006 | 0.1807 ± 0.044 | 0.851 ± 0.017 | 0.342 ± 0.046 |
-| 3 mo | 0.1780 ± 0.008 | 0.1093 ± 0.037 | 0.804 ± 0.079 | 0.339 ± 0.092 |
+The deployed forecaster is the **calibrated 5-seed probability-mean ensemble** (calibrate
+each seed by temperature scaling, then average). It beats the single-model 5-seed mean on
+every metric at every lead.
 
-Primary output is a **calibrated elevated-risk P(SEV) map** at thr=0.20 (9.5× lift over
-climatology at lead=1). HSS (argmax) is reported for baseline comparability.
+| Lead | HSS | RPSS | onset AUC | recall @ 0.20 | lift @ 0.20 |
+|------|-----|------|-----------|---------------|-------------|
+| 1 mo | 0.455 | 0.382 | 0.899 | 0.646 | 13.4× |
+| 2 mo | 0.279 | 0.203 | 0.870 | 0.396 | 6.3× |
+| 3 mo | 0.181 | 0.139 | 0.843 | 0.299 | 7.8× |
 
-### Elevated-risk ROC curves (5-seed × 3-lead)
+`HSS` = Heidke skill score (argmax, vs chance); `RPSS` = ranked-probability skill score vs
+training climatology (code/JSON key: `crpss`); `onset AUC` = onset-vs-control discrimination
+of P(SEV). The primary output is a **calibrated elevated-risk P(SEV) map** read at thr=0.20 —
+a 6–13× lift over the base severe-drought rate. The model is largely *learned persistence +
+calibration*; its edge over baselines is long-lead discrimination and probabilistic skill.
 
-![Elevated-risk AUC](assets/results/eval_elevated_risk.png)
+### Elevated-risk skill — recall / false-alarm trade-off (calibrated ensemble)
 
-### Operating threshold sweep
+![Elevated-risk skill](assets/results/eval_elevated_risk_ensemble.png)
 
-![Threshold recalibration](assets/results/threshold_recalibration.png)
+### Baselines — DroughtMamba vs persistence / climatology / XGBoost / ConvLSTM
 
-### Case study — Oct 2018 Maharashtra drought (leads 1 / 2 / 3)
+![Baselines comparison](assets/results/baselines_comparison_table.png)
 
-![Oct 2018 lead comparison](assets/results/v3_lead_comparison_May_2018_to_Oct_2018.png)
+### Calibration — reliability diagrams (leads 1 / 2 / 3)
 
-### Onset forecasting — P(SEV) detection maps (6 onset events)
+![Reliability diagrams](assets/results/reliability_diagrams.png)
 
-![Onset detection maps](assets/results/onset_detection_maps.png)
+### Case study — 2018–19 drought, Oct 2018–Mar 2019 (onset → decay)
+
+![2018–19 case study](assets/results/case_study_2018_paper.png)
+
+### Where it works and fails — per-pixel skill maps
+
+![Per-pixel skill maps](assets/results/spatial_skill_maps.png)
 
 ## Project structure
 
@@ -106,11 +117,21 @@ python train.py --backbone mamba_dual --lead 1 --seed 42
 ```
 
 Available backbones: `mamba_dual` (final model), `mamba_single`, `mamba_patch`,
-`mamba_spatial`, `mamba_full`.
+`mamba_spatial`, `mamba_full`, `mamba_aspp`.
 
 ## Evaluation
 
-Elevated-risk AUC (5-seed × 3-lead):
+The deployed forecast is the calibrated 5-seed ensemble. Build its predictions, then score:
+```bash
+# 1. build the calibrated 5-seed ensemble predictions (.npz per lead)
+./submit.sh python scripts/generate_predictions_ensemble.py
+# 2. headline elevated-risk skill (onset AUC, recall/FAR, lift)
+./submit.sh python scripts/eval_elevated_risk_ensemble.py
+# 3. baselines comparison table (HSS / AUC / RPSS vs persistence, climatology, XGBoost, ConvLSTM)
+python scripts/baselines_comparison_table.py
+```
+
+Per-seed elevated-risk AUC (single-model reference, 5-seed × 3-lead):
 ```bash
 ./submit.sh python eval/eval_elevated_risk.py
 ```
