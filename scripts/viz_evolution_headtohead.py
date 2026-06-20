@@ -23,7 +23,7 @@ scripts/scan_evolution_headtohead.py as the window where DroughtMamba tracks eve
 target (HSS 0.58/0.52/0.42) while ConvLSTM collapses (0.52/0.26/0.23) and the GT-SEV footprint
 genuinely evolves (1-IoU L1<->L3 = 0.60).
 
-NOTE: ConvLSTM is single-seed (seed 42); DroughtMamba is the deployed calibrated 5-seed
+NOTE: ConvLSTM is single-seed (seed 42); DroughtMamba is the calibrated 5-seed
 ensemble -- same single-run-vs-ensemble caveat as the metrics table.
 
 Usage: python scripts/viz_evolution_headtohead.py [--input_range "Apr 2021 – Sep 2021"] [--mode class]
@@ -152,7 +152,7 @@ def build_figure(conv: dict, mamb: dict, inp: str, mode: str):
             f"Input window: {inp}  |  columns = forecasts 1/2/3 months out (target advances)\n"
             "annotation = spatial AUC of P(SEV) (threshold-free discrimination of true-SEV vs "
             "non-SEV pixels; over-prediction does not inflate it).\nDroughtMamba's AUC holds "
-            "with lead while ConvLSTM's degrades.  ConvLSTM single-seed; DroughtMamba deployed 5-seed ensemble.",
+            "with lead while ConvLSTM's degrades.  ConvLSTM single-seed; DroughtMamba calibrated five-seed ensemble.",
             fontsize=10, y=0.985)
         # Lay out the 3x3 grid first, reserving a right margin, then place the
         # colorbar in its own axis inside that margin so it cannot overlap the maps.
@@ -168,7 +168,7 @@ def build_figure(conv: dict, mamb: dict, inp: str, mode: str):
             f"Input window: {inp}  |  columns = forecasts 1/2/3 months out (target advances)\n"
             "annotation = 3-class HSS (class-map agreement with ground truth as the drought "
             "evolves).\nDroughtMamba tracks each advancing target while ConvLSTM degrades.  "
-            "ConvLSTM single-seed; DroughtMamba deployed 5-seed ensemble.",
+            "ConvLSTM single-seed; DroughtMamba calibrated five-seed ensemble.",
             fontsize=10, y=0.985)
         fig.tight_layout(rect=[0.03, 0, 0.97, 0.92])
     return fig, targets

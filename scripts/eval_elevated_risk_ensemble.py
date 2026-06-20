@@ -144,16 +144,16 @@ def main():
     for ax, lead in zip(axes, LEADS):
         res = summary[str(lead)]
         for key, label, fmt, color in [
-            ("onset_recall", "onset_recall_SEV", "-o", "C3"),
-            ("test_recall",  "test_recall_SEV",  "-s", "C1"),
-            ("ctrl_far",     "ctrl_FAR",         "--x", "C0"),
+            ("onset_recall", "onset recall",      "-o", "C3"),
+            ("test_recall",  "full-test recall", "-s", "C1"),
+            ("ctrl_far",     "control FAR",       "--x", "C0"),
         ]:
             ys = [res["thresholds"][str(t)][key] for t in THRS]
             ax.plot(THRS, ys, fmt, label=label, color=color, markersize=6)
         ax.set_title(f"Lead {lead}  (AUC={res['auc']:.3f})", fontsize=10)
         ax.set_xlabel("P(SEV) threshold"); ax.set_ylabel("rate")
         ax.set_xticks(THRS); ax.grid(alpha=0.3); ax.legend(fontsize=8)
-    fig.suptitle("Elevated-risk metrics -- deployed 5-seed calibrated ensemble (test 2016-2022)", y=1.02)
+    fig.suptitle("Elevated-risk metrics -- calibrated five-seed ensemble (test 2016-2022)", y=1.02)
     fig.tight_layout()
     fig.savefig(OUT_PNG, dpi=110, bbox_inches="tight")
     print(f"Saved PNG:  {OUT_PNG}")

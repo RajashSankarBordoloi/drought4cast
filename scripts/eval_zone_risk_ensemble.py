@@ -127,7 +127,7 @@ def main():
         ax.set_xticks(np.arange(5)); ax.set_xticklabels(ZONE_NAMES, fontsize=9)
         ax.set_ylim(0.0, 1.05); ax.set_ylabel("AUC")
         ax.set_title(f"Lead {lead}", fontsize=11); ax.legend(fontsize=8); ax.grid(axis="y", alpha=0.3)
-    fig.suptitle("Zone-level elevated-risk AUC -- deployed 5-seed calibrated ensemble (test 2016-2022; small-sample)", y=1.02)
+    fig.suptitle("Zone-level elevated-risk AUC -- calibrated five-seed ensemble (test 2016-2022; small-sample)", y=1.02)
     fig.tight_layout()
     fig.savefig(OUT_PNG, dpi=110, bbox_inches="tight")
     print(f"Saved PNG:  {OUT_PNG}")

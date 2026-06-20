@@ -328,13 +328,13 @@ def plot_two_panel(json_path: Path, out_png: Path) -> None:
     ax.set_yticklabels([TC_LABELS[n] for n in t_order], fontsize=9)
     ax.axvline(0, color="black", linewidth=0.8, linestyle="--")
     ax.set_xlabel("ΔHSS (baseline − permuted)", fontsize=10)
-    ax.set_title("Individual TC channel importance (H7)", fontsize=11, fontweight="bold")
+    ax.set_title("Individual teleconnection channel importance", fontsize=11, fontweight="bold")
     ax.legend(fontsize=9)
     ax.grid(axis="x", alpha=0.3)
     ax.invert_yaxis()
 
     fig.suptitle(
-        "mamba_dual permutation importance — 5-seed mean ± std\n"
+        "DroughtMamba permutation importance — five-seed mean ± std\n"
         "(higher ΔHSS = more important to model skill)",
         fontsize=11, y=1.01
     )

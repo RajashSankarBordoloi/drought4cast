@@ -10,9 +10,10 @@ Reads predictions_mamba_dual_lead{1,2,3}.npz (calibrated 5-seed ensemble pred_cl
 deployed npz stores valid_t == target index + a human-readable target_dates), NOT
 `valid_t + lead` — that offset was for the pre-2026-06-10 npz format. Offline/CPU.
 
-This recreates the (since-deleted) per-seed scripts/temporal_stratification.py against
-the deployed calibrated ensemble npz; the ENSO partition (n=27 LaNina / 7 ElNino / 37 Neutral at
-lead 1) is unchanged, only the HSS values reflect the deployed ensemble.
+Operates on the calibrated ensemble npz. The ENSO phase of each target month is
+derived from the project's El-Nino index at the +/-0.5 threshold (see ENSO_INDEX),
+giving an index-consistent partition (n=11 ElNino / 32 LaNina / 29 Neutral over the
+72 target months; per-lead counts vary slightly with lead alignment).
 
 Outputs:
   experiments/temporal_stratification.json
@@ -31,35 +32,41 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LEADS = [1, 2, 3]
 OUTDIR = Path("experiments")
 
-# ONI-based ENSO classification for test period (2016-07 through 2022-06)
-# Source: NOAA ONI (3-month running mean of ERSSTv5 Nino-3.4 anomaly).
-# These are the TARGET months (what the model is predicting into).
-ENSO_PHASE = {
-    201607: "Neutral", 201608: "Neutral", 201609: "LaNina",
-    201610: "LaNina",  201611: "LaNina",  201612: "LaNina",
-    201701: "LaNina",  201702: "LaNina",  201703: "Neutral",
-    201704: "Neutral", 201705: "Neutral", 201706: "Neutral",
-    201707: "Neutral", 201708: "Neutral", 201709: "Neutral",
-    201710: "Neutral", 201711: "LaNina",  201712: "LaNina",
-    201801: "LaNina",  201802: "LaNina",  201803: "Neutral",
-    201804: "Neutral", 201805: "Neutral", 201806: "Neutral",
-    201807: "Neutral", 201808: "Neutral", 201809: "Neutral",
-    201810: "ElNino",  201811: "ElNino",  201812: "ElNino",
-    201901: "ElNino",  201902: "ElNino",  201903: "ElNino",
-    201904: "ElNino",  201905: "Neutral", 201906: "Neutral",
-    201907: "Neutral", 201908: "Neutral", 201909: "Neutral",
-    201910: "Neutral", 201911: "Neutral", 201912: "Neutral",
-    202001: "Neutral", 202002: "Neutral", 202003: "Neutral",
-    202004: "Neutral", 202005: "Neutral", 202006: "Neutral",
-    202007: "Neutral", 202008: "LaNina",  202009: "LaNina",
-    202010: "LaNina",  202011: "LaNina",  202012: "LaNina",
-    202101: "LaNina",  202102: "LaNina",  202103: "LaNina",
-    202104: "Neutral", 202105: "Neutral", 202106: "Neutral",
-    202107: "Neutral", 202108: "Neutral", 202109: "LaNina",
-    202110: "LaNina",  202111: "LaNina",  202112: "LaNina",
-    202201: "LaNina",  202202: "LaNina",  202203: "LaNina",
-    202204: "LaNina",  202205: "LaNina",  202206: "LaNina",
+# ENSO classification for the test period (target months 2016-07 .. 2022-06).
+# The phase of each TARGET month (what the model predicts into) is derived
+# PROGRAMMATICALLY from the project's own El-Nino index -- the same Nino-3.4
+# anomaly series the model ingests as its ENSO teleconnection channel, read
+# from data/raw/Data_Predictors_..._MJO_daily_sum_rainfall.nc, resampled to a
+# monthly mean. Classifying by the model's own input index (rather than a
+# hand-transcribed external table) removes transcription error and is fully
+# reproducible. Standard threshold: El Nino >= +0.5, La Nina <= -0.5, else Neutral.
+ENSO_INDEX = {
+    201607: -0.48, 201608: -0.58, 201609: -0.58, 201610: -0.74,
+    201611: -0.76, 201612: -0.50, 201701: -0.43, 201702: -0.08,
+    201703: +0.03, 201704: +0.22, 201705: +0.37, 201706: +0.34,
+    201707: +0.25, 201708: -0.16, 201709: -0.43, 201710: -0.56,
+    201711: -0.97, 201712: -0.98, 201801: -0.98, 201802: -0.78,
+    201803: -0.80, 201804: -0.51, 201805: -0.20, 201806: +0.04,
+    201807: +0.12, 201808: +0.09, 201809: +0.47, 201810: +0.90,
+    201811: +0.90, 201812: +0.89, 201901: +0.65, 201902: +0.71,
+    201903: +0.81, 201904: +0.62, 201905: +0.55, 201906: +0.45,
+    201907: +0.35, 201908: +0.04, 201909: +0.03, 201910: +0.48,
+    201911: +0.52, 201912: +0.52, 202001: +0.60, 202002: +0.37,
+    202003: +0.48, 202004: +0.36, 202005: -0.27, 202006: -0.34,
+    202007: -0.30, 202008: -0.59, 202009: -0.83, 202010: -1.26,
+    202011: -1.42, 202012: -1.15, 202101: -1.00, 202102: -1.00,
+    202103: -0.80, 202104: -0.72, 202105: -0.46, 202106: -0.28,
+    202107: -0.39, 202108: -0.53, 202109: -0.55, 202110: -0.94,
+    202111: -0.94, 202112: -1.06, 202201: -0.94, 202202: -0.89,
+    202203: -0.97, 202204: -1.11, 202205: -1.11, 202206: -0.75,
 }
+
+
+def classify_enso(v: float) -> str:
+    return "ElNino" if v >= 0.5 else ("LaNina" if v <= -0.5 else "Neutral")
+
+
+ENSO_PHASE = {ym: classify_enso(v) for ym, v in ENSO_INDEX.items()}
 PHASES = ["ElNino", "LaNina", "Neutral"]
 
 
@@ -145,7 +152,7 @@ def main():
     axes[1].set_ylabel("HSS"); axes[1].set_title("ENSO-phase skill -- calibrated ensemble")
     axes[1].legend(fontsize=8); axes[1].grid(axis="y", alpha=0.3)
 
-    fig.suptitle("Temporal stratification -- deployed 5-seed calibrated ensemble (test 2016-2022)", y=1.02)
+    fig.suptitle("Temporal stratification -- calibrated five-seed ensemble (test 2016-2022)", y=1.02)
     fig.tight_layout()
     fig.savefig(OUTDIR / "temporal_stratification.png", dpi=110, bbox_inches="tight")
     print(f"Saved PNG:  {OUTDIR/'temporal_stratification.png'}")

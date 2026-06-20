@@ -1,5 +1,5 @@
 % scripts/architecture_figure.tex
-% IceNet/PlotNeuralNet-style DroughtMamba (mamba_dual) architecture figure.
+% Paper-quality DroughtMamba architecture figure (PlotNeuralNet / IceNet style).
 % Real input/output maps (PNG panels from scripts/export_arch_panels.py) are
 % mapped onto isometric 3-D slab faces; blocks/arrows/labels are pure TikZ vector.
 % Build via scripts/build_architecture_figure.sh (compiles from repo root so the
@@ -18,27 +18,27 @@
 \graphicspath{{./}}
 \input{meta.tex}
 
-% ---- palette (matches the matplotlib block legend) -----------------------
+% ---- palette ------------------------------------------------------------
 \definecolor{convcol}{HTML}{CFE8F3}
 \definecolor{mambacol}{HTML}{D9C6EC}
 \definecolor{fusioncol}{HTML}{FFE2B8}
 \definecolor{sidecol}{HTML}{D6ECD2}
-\definecolor{edgecol}{HTML}{333333}
-\definecolor{arrowcol}{HTML}{444444}
-\definecolor{dimcol}{HTML}{555555}
+\definecolor{edgecol}{HTML}{2B2B2B}
+\definecolor{arrowcol}{HTML}{555555}
+\definecolor{dimcol}{HTML}{6A6A6A}
 
 \tikzset{
-  block/.style={draw=edgecol, rounded corners=2pt, line width=0.6pt,
-                align=center, font=\sffamily\small, minimum height=1.0cm,
-                minimum width=1.7cm, inner sep=2pt},
+  block/.style={draw=edgecol, rounded corners=2.5pt, line width=0.7pt,
+                align=center, font=\sffamily\small, minimum height=1.05cm,
+                minimum width=1.9cm, inner sep=3pt},
   conv/.style={block, fill=convcol},
   mamba/.style={block, fill=mambacol},
   fusion/.style={block, fill=fusioncol},
   side/.style={block, fill=sidecol},
-  flow/.style={-stealth, draw=arrowcol, line width=0.9pt},
+  flow/.style={-stealth, draw=arrowcol, line width=1.0pt},
   dims/.style={font=\sffamily\scriptsize, text=dimcol},
-  chlab/.style={font=\sffamily\scriptsize},
-  slabedge/.style={draw=edgecol, line width=0.4pt},
+  chlab/.style={font=\sffamily\scriptsize, text=edgecol},
+  slabedge/.style={draw=white, line width=0.8pt},
 }
 
 % \slab{x}{y}{w}{h}{skew}{opacity}{image}
@@ -53,93 +53,95 @@
 
 \begin{document}
 \begin{tikzpicture}[>=stealth]
-  \def\sk{0.45}      % shear
-  \def\sw{2.0}       % slab width  (cm)
-  \def\sh{1.9}       % slab height (cm)
+  \def\sk{0.34}      % shear
+  \def\sw{2.15}      % slab width  (cm)
+  \def\sh{2.0}       % slab height (cm)
+  \def\by{6.6}       % block-row vertical centre
 
-  % ================= Zone 1: real input slabs (stacked) ===================
+  % ================= Zone 1: real input slabs (clean isometric deck) ======
   % back -> front: MaxTemp, VPD, ndvi, rainfall, SMP (SMP frontmost)
   \foreach \name [count=\i from 0] in {MaxTemp, VPD, ndvi, rainfall, SMP} {
-    \pgfmathsetmacro{\sx}{0.0 + 0.15*\i}
-    \pgfmathsetmacro{\sy}{3.6 + 0.62*\i}
+    \pgfmathsetmacro{\sx}{0.0 + 0.52*\i}
+    \pgfmathsetmacro{\sy}{4.6 + 0.44*\i}
     \slab{\sx}{\sy}{\sw}{\sh}{\sk}{1.0}{in_\name.png}
-    \node[chlab, anchor=east] at (\sx-0.05, \sy+\sh/2) {\name};
   }
   \node[font=\sffamily\scriptsize, text=dimcol, align=center, anchor=north]
-      at (1.4, 3.2) {31 channels $\times$ 6 months\\(front: \frontmonth, $129\times135$)};
-  \node[font=\sffamily\scriptsize, text=dimcol, anchor=north]
-      at (1.4, 2.55) {teleconn: ENSO $=\ensoval$};
+      at (2.05, 4.3) {front to back: SMP, rainfall, NDVI, VPD, max-temp\\$31$
+      channels $\times$ $6$ months (front: \frontmonth)};
+
+  % input deck -> embedding
+  \draw[flow] (4.3,\by) -- (5.05,\by);
 
   % ================= Zone 2: backbone block diagram =======================
-  \def\by{6.0}   % block-row vertical centre
-  \node[conv]   (feat) at (7.0,\by) {feat\_proj\\DW-sep $3{\times}3$};
-  \node[dims, below=1pt of feat] {$31\to32$};
+  \node[conv]   (emb)  at (6.0,\by)        {Input\\embedding};
+  \node[dims, below=1.5pt of emb] {DW-sep $3{\times}3$, $31{\to}32$};
 
-  \node[mamba] (tm6) at (9.7,\by+0.75) {temporal Mamba\\(6 mo)};
-  \node[mamba] (tm3) at (9.7,\by-0.75) {temporal Mamba\\(recent 3 mo)};
+  \node[mamba]  (tml)  at (9.3,\by+1.05)   {Temporal Mamba\\(full, $6$ mo)};
+  \node[mamba]  (tmr)  at (9.3,\by-1.05)   {Temporal Mamba\\(recent, $3$ mo)};
 
-  \node[fusion, minimum width=1.1cm] (kal) at (12.0,\by) {Kalman\\fusion};
-  \node[dims, below=1pt of kal] {$32$};
+  \node[fusion, minimum width=1.35cm] (gf) at (11.85,\by) {Gated\\fusion};
+  \node[dims, below=1.5pt of gf] {$32$};
 
-  \node[conv] (lr) at (14.2,\by) {local\_refine\\DW-sep $3{\times}3$};
-  \node[dims, below=1pt of lr] {$32\to32$};
+  \node[conv]   (ref)  at (14.2,\by)       {Spatial\\refine};
+  \node[dims, below=1.5pt of ref] {DW-sep $3{\times}3$, $32{\to}32$};
 
-  \node[conv] (pp) at (16.7,\by) {pixel\_proj\\$1{\times}1$};
-  \node[dims, below=1pt of pp] {$32\to64$};
+  \node[conv, minimum width=1.75cm] (exp) at (16.6,\by) {Channel\\expand};
+  \node[dims, below=1.5pt of exp] {$1{\times}1$, $32{\to}64$};
 
-  \node[fusion] (fu) at (19.2,\by) {fuse\_conv\\$3{\times}3$};
-  \node[dims, below=1pt of fu] {$96\to32$};
+  \node[fusion, minimum width=1.6cm] (fus) at (18.95,\by) {Fusion};
+  \node[dims, above=1.5pt of fus] {$3{\times}3$, $96{\to}32$};
 
-  \node[conv, minimum width=1.1cm] (hd) at (21.4,\by) {head\\$1{\times}1$};
-  \node[dims, below=1pt of hd] {$32\to3$};
+  \node[conv, minimum width=1.25cm] (hd) at (21.1,\by) {Head};
+  \node[dims, below=1.5pt of hd] {$1{\times}1$, $32{\to}3$};
 
-  \node[side] (ps) at (19.2,\by-2.0) {persistence\\ch 13--16 (last mo)};
-  \node[dims, below=1pt of ps] {$4\to32$};
+  \node[side, minimum width=2.35cm] (ps) at (18.95,\by-2.55)
+      {Persistence anchor\\(last-month state)};
+  \node[dims, below=1.5pt of ps] {$4{\to}32$};
+
+  % grouped temporal encoder backdrop
+  \begin{scope}[on background layer]
+    \node[draw=mambacol!55!black, rounded corners=4pt, fill=mambacol!16,
+          line width=0.5pt, inner sep=9pt, fit=(tml)(tmr)(gf)] (enc) {};
+  \end{scope}
+  \node[font=\sffamily\scriptsize\itshape, text=mambacol!45!black, anchor=south]
+      at (enc.north) {Dual-stream temporal encoder};
 
   % flow
-  \draw[flow] (feat.east) -- (tm6.west);
-  \draw[flow] (feat.east) -- (tm3.west);
-  \draw[flow] (tm6.east) -- (kal.west);
-  \draw[flow] (tm3.east) -- (kal.west);
-  \draw[flow] (kal) -- (lr);
-  \draw[flow] (lr) -- (pp);
-  \draw[flow] (pp) -- (fu);
-  \draw[flow] (fu) -- (hd);
-  \draw[flow] (ps.north) -- (fu.south);   % persistence up into fuse_conv
+  \draw[flow] (emb.east) -- (tml.west);
+  \draw[flow] (emb.east) -- (tmr.west);
+  \draw[flow] (tml.east) -- (gf.west);
+  \draw[flow] (tmr.east) -- (gf.west);
+  \draw[flow] (gf.east)  -- (ref.west);
+  \draw[flow] (ref.east) -- (exp.west);
+  \draw[flow] (exp.east) -- (fus.west);
+  \draw[flow] (fus.east) -- (hd.west);
+  \draw[flow] (ps.north) -- (fus.south);
 
-  % input stack -> feat_proj
-  \draw[flow] (3.4,5.0) -- (feat.west);
+  % head -> forecast deck
+  \draw[flow] (hd.east) -- (22.35,\by);
 
   % ================= Zone 3: real output P(SEV) slabs =====================
-  % P(SEV) front, P(MOD)/P(ND) ghosted behind; L1 frontmost.
-  \def\ox{23.4}
+  % one clean slab per lead, L1 frontmost; P(MOD)/P(ND) noted in the caption.
+  \def\ox{22.5}
   \foreach \L/\tg [count=\j from 0] in {3/\targetthree, 2/\targettwo, 1/\targetone} {
-    \pgfmathsetmacro{\oy}{3.4 + 1.05*\j}
-    \slab{\ox-0.45}{\oy+0.40}{\sw}{\sh}{\sk}{0.25}{out_nd_L\L.png}
-    \slab{\ox-0.22}{\oy+0.20}{\sw}{\sh}{\sk}{0.45}{out_mod_L\L.png}
-    \slab{\ox}{\oy}{\sw}{\sh}{\sk}{1.0}{out_sev_L\L.png}
-    \node[font=\sffamily\small, anchor=west] at (\ox+\sw+0.7, \oy+\sh/2)
+    \pgfmathsetmacro{\oxx}{\ox + 0.52*\j}
+    \pgfmathsetmacro{\oy}{4.9 + 0.6*\j}
+    \slab{\oxx}{\oy}{\sw}{\sh}{\sk}{1.0}{out_sev_L\L.png}
+    \node[font=\sffamily\small, anchor=west] at (\oxx+\sw+0.65, \oy+\sh/2+0.05)
         {L\L: \tg};
   }
   \node[font=\sffamily\scriptsize, text=dimcol, align=center, anchor=north]
-      at (\ox+0.6, 3.0) {P(SEV) front;\\P(MOD)/P(ND) behind};
-  % head -> forecast
-  \draw[flow] (hd.east) to[out=0,in=180] (\ox-0.35, 5.0);
+      at (\ox+1.4, 4.55) {$P(\mathrm{SEV})$\\ white $0 \to$ red $1$};
 
-  % colour ramp note for outputs
-  \node[font=\sffamily\scriptsize, text=dimcol, anchor=south west]
-      at (\ox, 9.2) {P(SEV): white $0 \to$ red $1$};
-
-  % ================= legend + title =======================================
-  \begin{scope}[shift={(8.5,1.2)}]
-    \foreach \sty/\lab [count=\k from 0] in {conv/conv, mamba/Mamba, fusion/fusion, side/side-input} {
-      \node[\sty, minimum width=0.5cm, minimum height=0.35cm, inner sep=1pt]
-          (lg\k) at (3.2*\k,0) {};
-      \node[font=\sffamily\small, anchor=west] at (3.2*\k+0.35,0) {\lab};
+  % ================= legend ===============================================
+  \begin{scope}[shift={(6.7,2.55)}]
+    \foreach \sty/\lab [count=\k from 0] in {%
+        conv/{Conv \& projection}, mamba/{Temporal Mamba},
+        fusion/{Fusion \& gating}, side/{Persistence input}} {
+      \node[\sty, minimum width=0.55cm, minimum height=0.36cm, inner sep=1pt]
+          (lg\k) at (3.55*\k,0) {};
+      \node[font=\sffamily\small, anchor=west] at (3.55*\k+0.36,0) {\lab};
     }
   \end{scope}
-
-  \node[font=\sffamily\large\bfseries] at (12.0,10.2)
-      {DroughtMamba (mamba\_dual): real input $\rightarrow$ architecture $\rightarrow$ real P(SEV) forecast};
 \end{tikzpicture}
 \end{document}

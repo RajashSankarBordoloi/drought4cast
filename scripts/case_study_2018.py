@@ -17,8 +17,8 @@ Each forecast cell is annotated with recall@0.20 on the true-SEV pixels. The fig
 honest by construction: the Lead-3 row is visibly weak for the onset months (the model
 cannot anticipate onset 3 months out) and then locks on once the drought is established.
 
-Reads predictions_mamba_dual_lead{1,2,3}.npz directly, so it reflects the deployed
-calibrated 5-seed ensemble (calibrated ensemble), offline/CPU -- no GPU.
+Reads predictions_mamba_dual_lead{1,2,3}.npz directly, so it reflects the calibrated
+5-seed ensemble, offline/CPU -- no GPU.
 
 Two figures are emitted with identical layout: the forecast P(SEV) arc and the discrete
 argmax predicted-class arc (clearer to read; argmax under-detects SEV, motivating the
@@ -142,16 +142,16 @@ def build_arc(data: dict, mode: str) -> plt.Figure:
 
     if mode == "psev":
         suptitle = (
-            "October 2018 - March 2019 drought: full-arc forecast P(SEV) (deployed calibrated ensemble)\n"
+            "October 2018 - March 2019 drought: full-arc forecast P(SEV) (calibrated five-seed ensemble)\n"
             "Down a column = how far ahead the month could be called; across a row = the drought's "
             "life cycle.  The model misses the Oct 2018 onset at long lead but locks onto the "
             "established drought from Dec 2018 (recall@0.20 annotated on true-SEV pixels).")
         rect = [0.02, 0, 0.92, 0.93]
     else:
         suptitle = (
-            "October 2018 - March 2019 drought: full-arc forecast CLASS (argmax, deployed calibrated ensemble)\n"
+            "October 2018 - March 2019 drought: full-arc forecast CLASS (argmax, calibrated five-seed ensemble)\n"
             "Discrete SEV/MOD/ND prediction for each target month and lead.  Argmax under-detects SEV "
-            "under the 3-class imbalance (hence the elevated-risk P(SEV) product); SEV recall is the "
+            "under the 3-class imbalance (hence the elevated-risk P(SEV) map); SEV recall is the "
             "argmax detection rate on true-SEV pixels.")
         # Match the P(SEV) panel's map sizing (same reserved right margin) so the maps
         # are not full-width/taller and the below-map recall labels keep clear spacing;

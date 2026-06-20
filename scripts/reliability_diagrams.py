@@ -66,7 +66,7 @@ def load_psev_labels(lead: int) -> tuple[np.ndarray, np.ndarray]:
 
 def main():
     fig, axes = plt.subplots(1, 3, figsize=(13, 4.5), sharey=True)
-    fig.suptitle("P(SEV) Reliability -- deployed 5-seed calibrated ensemble (test 2016-2022)",
+    fig.suptitle("P(SEV) reliability -- calibrated five-seed ensemble (test 2016-2022)",
                  fontsize=11)
 
     for ax, lead in zip(axes, LEADS):

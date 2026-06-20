@@ -17,11 +17,12 @@ produced by scripts/generate_convlstm_predictions.py). Layout 3 rows x 3 cols:
   row 0 = Ground Truth class (SEV/MOD/ND)   col = Lead 1 | Lead 2 | Lead 3
   row 1 = ConvLSTM    (P(SEV) | predicted class)
   row 2 = DroughtMamba(P(SEV) | predicted class)
-psev panels annotate mean P(SEV) on the true-SEV pixels (detection strength); class panels
-annotate SEV recall (fraction of true-SEV pixels assigned SEV by argmax) -- the class
-analog, which exposes the known argmax under-detection of the rare SEV class.
+psev panels annotate the per-map spatial AUC (threshold-free discrimination of true-SEV vs
+non-SEV pixels; over-prediction does not inflate it); class panels annotate SEV recall
+(fraction of true-SEV pixels assigned SEV by argmax) -- the class analog, which exposes the
+known argmax under-detection of the rare SEV class.
 
-NOTE: ConvLSTM is single-seed (seed 42); DroughtMamba is the deployed calibrated 5-seed
+NOTE: ConvLSTM is single-seed (seed 42); DroughtMamba is the calibrated 5-seed
 ensemble -- same single-run-vs-ensemble caveat as the metrics table.
 
 Usage: python scripts/viz_convlstm_vs_droughtmamba.py [--target "Feb 2019"] [--mode class]
@@ -49,6 +50,24 @@ def masked(arr, m, fill=np.nan):
     out = np.full(arr.shape, fill, dtype=float)
     out[m] = arr[m]
     return out
+
+
+def spatial_auc(score, label):
+    """Rank-sum AUC: P(score on a true-SEV pixel > score on a non-SEV pixel).
+
+    Threshold-free and calibration-invariant, so it is immune to the over-prediction that
+    inflates a mean-on-true-SEV annotation (uniformly high P(SEV) -> AUC 0.5, not a high score).
+    """
+    pos = score[label]; neg = score[~label]
+    if pos.size == 0 or neg.size == 0:
+        return float("nan")
+    s = np.concatenate([pos, neg])
+    uniq, inv, cnt = np.unique(s, return_inverse=True, return_counts=True)
+    csum = np.cumsum(cnt)
+    avg_rank = (csum - cnt + csum + 1) / 2.0   # tie-averaged ranks
+    ranks = avg_rank[inv]
+    r_pos = ranks[:pos.size].sum()
+    return (r_pos - pos.size * (pos.size + 1) / 2.0) / (pos.size * neg.size)
 
 
 def load(model: str, lead: int) -> dict:
@@ -86,10 +105,10 @@ def build_figure(conv: dict, mamb: dict, tgt: str, mode: str):
             ax = axes[row, col]
             if mode == "psev":
                 psev = store["psev"][idx]
-                on_sev = float(psev[sev_px].mean()) if sev_px.any() else float("nan")
+                auc = spatial_auc(psev[valid], gt[valid] == 0)
                 psev_im = ax.imshow(masked(psev, valid), cmap=PSEV_CMAP, vmin=0, vmax=0.5,
                                     origin="lower", interpolation="nearest")
-                ax.set_title(f"{name}  P(SEV)\nmean on true-SEV px = {on_sev:.3f}",
+                ax.set_title(f"{name}  P(SEV)\nspatial AUC = {auc:.3f}",
                              fontsize=8)
             else:  # class
                 pc = store["pc"][idx].astype(int)
@@ -119,9 +138,9 @@ def build_figure(conv: dict, mamb: dict, tgt: str, mode: str):
         fig.suptitle(
             f"ConvLSTM vs DroughtMamba -- elevated-risk P(SEV), target {tgt}\n"
             "columns = forecast lead; deeper/wider red where drought risk is flagged "
-            "(annotation = mean P(SEV) on true-SEV pixels, higher = better detection).\n"
-            "Full-test onset-AUC degrades far faster for ConvLSTM (0.90 -> 0.71 -> 0.59) than "
-            "DroughtMamba (0.90 -> 0.87 -> 0.84).  ConvLSTM single-seed; DroughtMamba deployed 5-seed ensemble.",
+            "(annotation = spatial AUC, threshold-free discrimination of true-SEV vs non-SEV pixels).\n"
+            "Onset-vs-control AUC degrades far faster for ConvLSTM (0.90 -> 0.71 -> 0.59) than "
+            "DroughtMamba (0.90 -> 0.87 -> 0.84).  ConvLSTM single-seed; DroughtMamba calibrated five-seed ensemble.",
             fontsize=10, y=0.985)
         # Lay out the 3x3 grid first, reserving a right margin, then place the
         # colorbar in its own axis inside that margin so it cannot overlap the maps.
@@ -138,7 +157,7 @@ def build_figure(conv: dict, mamb: dict, tgt: str, mode: str):
             "(annotation = SEV recall, fraction of true-SEV pixels argmax-assigned SEV).\n"
             "Argmax under-detects the rare SEV class (motivating the calibrated P(SEV) "
             "product); DroughtMamba localises SEV better and holds it with lead.\n"
-            "ConvLSTM single-seed; DroughtMamba deployed 5-seed ensemble.",
+            "ConvLSTM single-seed; DroughtMamba calibrated five-seed ensemble.",
             fontsize=10, y=0.985)
         fig.tight_layout(rect=[0.03, 0, 0.97, 0.92])
     return fig
