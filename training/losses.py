@@ -15,7 +15,7 @@ Asymmetric class-balanced focal loss:
     gamma_c : per-class focusing exponent
               SEV: gamma=0.5 — barely down-weight SEV; preserve gradient even when correct
               MOD: gamma=2.0 — standard focal
-              ND:  gamma=3.0 — aggressively suppress easy ND (p_ND=0.95 → ~zero gradient)
+              ND:  gamma=2.5 — aggressively suppress easy ND (p_ND=0.95 → ~zero gradient)
 
     Rationale: focal gamma and class weights address orthogonal axes.
     gamma reweights by confidence (hard vs easy within each class).

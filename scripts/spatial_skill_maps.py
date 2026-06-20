@@ -130,7 +130,7 @@ def main():
 
     fig, axes = plt.subplots(2, 3, figsize=(13, 8))
     fig.suptitle("DroughtMamba -- per-pixel discrimination and skill "
-                 "(5-seed calibrated ensemble, test set 2016-2022)",
+                 "(calibrated five-seed ensemble, test set 2016-2022)",
                  fontsize=12, y=1.01)
 
     grey = mcolors.ListedColormap(["0.85"])
