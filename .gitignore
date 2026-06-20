@@ -25,7 +25,8 @@ archive/old_codebase/
 references/
 reports/*.pdf
 *.pdf
-!report/main.pdf   # compiled report PDF is tracked so recompiles propagate
+# report/ is a local-only working directory (report sources + build artifacts)
+report/
 
 # ── Notebooks (with embedded outputs) ────────────────────────
 notebooks/
