@@ -10,7 +10,7 @@
 
 set -e
 
-PROJECT_DIR="/home/rajashb/drought4cast/droughtmamba2.0"
+PROJECT_DIR="/home/rajashb/drought4cast"
 
 # Write everything to a temp script on the shared NFS filesystem
 # (/tmp is local to each node — use the project dir which all nodes can see)
@@ -21,7 +21,7 @@ cat > "${TMPSCRIPT}" << 'SETUP'
 #!/bin/bash
 source /home/rajashb/miniconda3/etc/profile.d/conda.sh
 conda activate mamba
-cd /home/rajashb/drought4cast/droughtmamba2.0
+cd /home/rajashb/drought4cast
 export MKL_THREADING_LAYER=GNU
 SETUP
 
