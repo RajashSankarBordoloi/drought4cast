@@ -28,6 +28,9 @@ reports/*.pdf
 # report/ is a local-only working directory (report sources + build artifacts)
 report/
 
+# presentation/ is local-only too, but track the compiled deck for delivery
+!presentation/main.pdf
+
 # ── Notebooks (with embedded outputs) ────────────────────────
 notebooks/
 
