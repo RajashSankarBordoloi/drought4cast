@@ -5,6 +5,15 @@ Spatiotemporal deep learning for monthly agricultural drought severity forecasti
 Forecasts 3-class drought severity (ND / MOD / SEV) at 0.25° resolution using gridded
 land-surface and atmospheric predictors (1981–2022), with calibrated probabilistic output.
 
+## Model architecture
+
+DroughtMamba ingests a 6-month window of 31 gridded channels, encodes each frame with a
+depthwise-separable + squeeze-excitation stem, models temporal evolution with a dual-stream
+selective state-space (Mamba) block, and decodes per-lead 3-class probability maps fused with
+a persistence branch.
+
+![DroughtMamba architecture](assets/results/architecture.png)
+
 ## Key results (deployed model: 5-seed calibrated ensemble, test set 2016–2022)
 
 The deployed forecaster is the **calibrated 5-seed probability-mean ensemble** (calibrate
