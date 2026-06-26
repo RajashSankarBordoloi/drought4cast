@@ -1,4 +1,4 @@
-# drought4cast
+# DroughtMamba
 
 Spatiotemporal deep learning for monthly agricultural drought severity forecasting over India.
 
