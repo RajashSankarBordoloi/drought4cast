@@ -15,7 +15,7 @@ asserts + strict state_dict load guarantee fidelity; a broken reconstruction
 errors loudly instead of silently reporting wrong numbers.
 
 Single-seed ablations (seed 42) -> delta vs abl_bar (seed 42, same recipe).
-ib13 (IB-1+IB-3) -> 5-seed mean+/-std vs the deployed v1.0 bar.
+ib13 (IB-1+IB-3) -> 5-seed mean+/-std vs the final v1.0 bar.
 
 Usage:  python scripts/eval_ablations_test.py
 Output: experiments/eval_ablations_test.json
@@ -49,7 +49,7 @@ SINGLE = [
     ("IB-3 vpdsmp",      "abl_ib3_vpdsmp"),
 ]
 
-# deployed v1.0 bar (5-seed, calibrated, test) from the results notes -- reference for ib13
+# final v1.0 bar (5-seed, calibrated, test) from the results notes -- reference for ib13
 BAR5 = {
     1: {"hss": (0.4488, 0.003), "crpss": (0.3697, 0.013), "auc": (0.892, 0.026), "f1sev": (0.4875, 0.006)},
     2: {"hss": (0.2721, 0.006), "crpss": (0.181, 0.044), "auc": (0.851, 0.017), "f1sev": (0.3010, 0.008)},
@@ -217,7 +217,7 @@ def main():
                   f"{r['auc']:>8.4f} {r['auc']-b['auc']:>+8.4f} {r['f1sev']:>8.4f}")
 
     print("\n" + "=" * 96)
-    print("ib13 IB-1+IB-3 (5-seed mean±std, TEST) vs deployed v1.0 bar")
+    print("ib13 IB-1+IB-3 (5-seed mean±std, TEST) vs final v1.0 bar")
     print("=" * 96)
     for L in LEADS:
         m = out["ib13"][L]["mean"]

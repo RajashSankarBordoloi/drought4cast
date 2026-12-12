@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # scripts/ensemble_crpss_climo.py
 """
-Deployed ENS-cal headline CRPSS under BOTH reference climatologies (sensitivity row).
+Final ENS-cal headline CRPSS under BOTH reference climatologies (sensitivity row).
 
-OFFLINE — reads the deployed calibrated 5-seed ensemble probabilities from
+OFFLINE — reads the final calibrated 5-seed ensemble probabilities from
 predictions_mamba_dual_lead{L}.npz (the v1.1-ensemble artifact regenerated
 2026-06-10). No GPU, no checkpoint reload; verified to reproduce the published
 ENS-cal CRPSS (0.382/0.203/0.139) under train climatology.
@@ -50,7 +50,7 @@ def main():
     out = {"train_climo": [float(x) for x in CLIMO_PROBS],
            "crps_note": "mean ordinal CRPS over valid test pixels; K=3 ordinal, range [0,2], lower=better",
            "leads": {}}
-    print("ENS-cal (deployed 5-seed calibrated ensemble) — raw CRPS + CRPSS sensitivity to reference climatology")
+    print("ENS-cal (final 5-seed calibrated ensemble) — raw CRPS + CRPSS sensitivity to reference climatology")
     print("=" * 104)
     print(f"{'Lead':>4s} | {'CRPS_model':>10s} {'CRPS_clim_tr':>12s} {'CRPS_clim_te':>12s} | "
           f"{'CRPSS_tr':>9s} {'(pub)':>7s} {'CRPSS_te':>9s} {'Δ':>8s}")

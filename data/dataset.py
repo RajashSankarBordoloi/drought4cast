@@ -1,7 +1,7 @@
 # utils/dataset.py
 
 """
-Dataset loader for droughtmamba2.0 using drought4cast's leakage-audited NPZ.
+Dataset loader for the leakage-audited preprocessed NPZ.
 
 Input NPZ format (drought4cast/data/processed/preprocessed_data_seq_len_6.npz):
   X_spatial  : (492, 13, N_pix)  float32  — z-scored per-pixel per-month, training stats only
@@ -593,7 +593,7 @@ def load_data(cfg: CRISPConfig) -> Dict:
     """Load drought4cast NPZ and return train/val/test DataLoaders + mask."""
     npz_path = cfg.npz_path
     if not os.path.isabs(npz_path):
-        # Resolve relative to this file's directory (droughtmamba2.0/)
+        # Resolve relative to the repo root
         base = os.path.dirname(os.path.abspath(__file__))
         npz_path = os.path.normpath(os.path.join(base, "..", npz_path))
 

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-Elevated-risk evaluation for the DEPLOYED 5-seed calibrated ensemble, leads 1-3.
+Elevated-risk evaluation for the FINAL 5-seed calibrated ensemble, leads 1-3.
 
 Recomputes the primary elevated-risk table (onset-vs-control AUC, full-test
-recall/FAR/precision, onset_recall, ctrl_FAR, lift) from the deployed prediction
+recall/FAR/precision, onset_recall, ctrl_FAR, lift) from the final prediction
 npz (predictions_mamba_dual_lead{L}.npz, calibrated 5-seed prob-mean ensemble) +
 the onset/control diagnostic pairs — NOT per-seed checkpoint forward passes. The
 prior eval/eval_elevated_risk.py ran 15 checkpoints and reported the 5-seed PER-SEED
-mean; this is the deployed operational forecast (calibrated ensemble), offline/CPU.
+mean; this is the final operational forecast (calibrated ensemble), offline/CPU.
 
 Onset/control pairs are matched to npz timesteps by TARGET MONTH (YYYYMM), not raw
 index — the JSON index space is offset by one from the npz valid_t (JSON t_idx=421 ==

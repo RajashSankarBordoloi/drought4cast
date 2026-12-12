@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-P(SEV) reliability diagrams for the DEPLOYED 5-seed calibrated ensemble, leads 1-3.
+P(SEV) reliability diagrams for the FINAL 5-seed calibrated ensemble, leads 1-3.
 
-Reads the deployed prediction npz (predictions_mamba_dual_lead{L}.npz, calibrated
+Reads the final prediction npz (predictions_mamba_dual_lead{L}.npz, calibrated
 5-seed prob-mean ensemble) — NOT a checkpoint forward pass — so the figure matches
 the v1.1 headline and runs offline/CPU. The pre-2026-06-10 version plotted a
-single-seed raw-vs-calibrated panel (seed 42) from checkpoints; the deployed npz
+single-seed raw-vs-calibrated panel (seed 42) from checkpoints; the final npz
 stores only the calibrated ensemble probs, so this shows calibrated reliability
 across all three leads (the T-scaling improvement lives in the methods text/ECE).
 
@@ -56,7 +56,7 @@ def ece(probs: np.ndarray, labels: np.ndarray, bins: np.ndarray) -> float:
 
 
 def load_psev_labels(lead: int) -> tuple[np.ndarray, np.ndarray]:
-    """Returns (P(SEV), SEV-label) flat over land pixels from the deployed npz."""
+    """Returns (P(SEV), SEV-label) flat over land pixels from the final npz."""
     d = np.load(NPZ.format(lead), allow_pickle=True)
     mask = d["mask"]
     probs = d["probs_sev"][:, mask].ravel().astype(np.float32)

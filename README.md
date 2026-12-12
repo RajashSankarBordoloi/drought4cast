@@ -14,9 +14,9 @@ a persistence branch.
 
 ![DroughtMamba architecture](assets/results/architecture.png)
 
-## Key results (deployed model: 5-seed calibrated ensemble, test set 2016–2022)
+## Key results (final model: 5-seed calibrated ensemble, test set 2016–2022)
 
-The deployed forecaster is the **calibrated 5-seed probability-mean ensemble** (calibrate
+The final forecaster is the **calibrated 5-seed probability-mean ensemble** (calibrate
 each seed by temperature scaling, then average). It beats the single-model 5-seed mean on
 every metric at every lead.
 
@@ -130,7 +130,7 @@ Available backbones: `mamba_dual` (final model), `mamba_single`, `mamba_patch`,
 
 ## Evaluation
 
-The deployed forecast is the calibrated 5-seed ensemble. Build its predictions, then score:
+The final forecast is the calibrated 5-seed ensemble. Build its predictions, then score:
 ```bash
 # 1. build the calibrated 5-seed ensemble predictions (.npz per lead)
 ./submit.sh python scripts/generate_predictions_ensemble.py

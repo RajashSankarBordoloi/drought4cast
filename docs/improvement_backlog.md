@@ -3,11 +3,10 @@
 > Living document of every untested improvement idea surviving the 2026-06-10 final review.
 > Each entry: rationale → exact implementation hooks → cost → honest prior → pre-registered
 > verdict criterion. Read this BEFORE designing any new experiment; update Status after each test.
-> Full evidence trail: `docs/experiment_log.md` §Final review + §Post-processing.
 
 ## Ground rules for testing anything below
 
-1. **The bar is ENS-cal, not BAR5.** As of 2026-06-10 the deployed forecast is the calibrated
+1. **The bar is ENS-cal, not BAR5.** As of 2026-06-10 the final forecast is the calibrated
    5-seed prob-mean ensemble. Any new training run must be 5-seeded, calibrated per seed
    (T on val NLL), prob-averaged, and compared against:
    | | L1 | L2 | L3 |
