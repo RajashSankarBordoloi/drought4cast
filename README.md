@@ -28,8 +28,10 @@ the validation set, then the class probabilities are averaged.
 HSS is the Heidke skill score of the argmax class against chance. RPSS is the ranked probability
 skill score against training climatology (stored under the key `crpss` in code and JSON). Onset
 AUC measures how well P(SEV) separates pixels that enter severe drought from matched controls.
-The main product is a calibrated map of elevated severe-drought risk read at P(SEV) > 0.20,
-which flags 6 to 13 times the base rate of severe drought.
+The main product is a calibrated map of elevated severe-drought risk read at P(SEV) > 0.20.
+Recall is the share of all severe-drought pixels in the test set that the map flags. Lift
+compares how often the map flags pixels entering severe drought with how often it flags land
+pixels in control months: onset pixels are flagged 6 to 13 times as often.
 
 Much of the skill is learned persistence plus calibration. The model's edge over the baselines
 is discrimination and probabilistic skill at two and three months.
@@ -202,6 +204,11 @@ Train up to May 2010, validation 2010 to 2016, test 2016 to 2022. See `data/READ
 predictors and preprocessing.
 
 ## Verifying the numbers
+
+The [v1.1 release](https://github.com/RajashSankarBordoloi/drought4cast/releases/tag/v1.1-ensemble)
+has the 15 trained models, the ensemble's test-set predictions and `verify_scores.py`, which
+recomputes the results table above from the predictions with NumPy on a CPU. The prediction files
+carry labels derived from GLEAM, so they follow GLEAM's terms (scientific, non-commercial use).
 
 `docs/alignment_audit/cited_values.yaml` lists the DroughtMamba scores reported here (HSS, RPSS,
 onset AUC, per seed and for the ensemble) with the script and input file that produce each one.
