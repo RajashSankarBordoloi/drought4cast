@@ -24,10 +24,10 @@ from scipy.io import loadmat
 from scipy.spatial import cKDTree
 
 # ── CONFIG ────────────────────────────────────────────────────
-# Resolve paths relative to the project root (drought4cast/)
-# Override DATA_DIR env-var to point at a different data location
+# Resolve paths relative to the repo root.
+# Set DROUGHT4CAST_DATA to point at a different data location.
 import os
-_PROJECT_ROOT = Path(__file__).resolve().parents[2]          # drought4cast/
+_PROJECT_ROOT = Path(__file__).resolve().parents[1]          # repo root
 _DATA_DIR     = Path(os.environ.get(
     "DROUGHT4CAST_DATA",
     _PROJECT_ROOT / "data"

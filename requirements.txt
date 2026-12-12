@@ -18,3 +18,4 @@ shap>=0.44
 #   pip install mamba-ssm>=1.2.0
 # causal-conv1d>=1.2.0
 # mamba-ssm>=1.2.0
+pytest>=7.0
