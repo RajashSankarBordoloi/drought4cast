@@ -14,7 +14,7 @@ Methodology (from the 2026-06-13 alignment audit):
   * AUC is ONSET-VS-CONTROL for EVERY method (same onset/non-onset pairs) -- not the
     full-test P(SEV) AUC. CRPSS is vs the train climatology.
   * Baselines are SINGLE RUNS. The PER-SEED mamba_dual row is the fair single-run-vs-
-    single-run comparison; the deployed 5-seed ENS-cal ensemble is the headline model row.
+    single-run comparison; the final 5-seed ENS-cal ensemble is the headline model row.
 
 Bolding = "best or statistically tied": a cell is bold if it is within +/-1 published
 5-seed standard deviation of the column best (higher = better). The sigma values are the
@@ -76,7 +76,7 @@ def main():
     conv  = _read("convlstm_lead{L}_seed42.json",
                   hss_key=("raw", "hss"), crpss_key=("calibrated", "crpss"))
 
-    # --- our model: audited registry constants (deployed calibrated 5-seed ENS-cal) ---
+    # --- our model: audited registry constants (final calibrated 5-seed ENS-cal) ---
     droughtmamba = {"hss": [0.455, 0.279, 0.181], "auc": [0.899, 0.870, 0.843],
                     "crpss": [0.382, 0.203, 0.139]}
 
@@ -141,7 +141,7 @@ def main():
         "persistence ties the hard-class score but has near-chance discrimination (AUC 0.53 vs 0.84).  "
         "It is the ONLY method skillful at every lead:\n"
         "persistence & ConvLSTM CRPSS go NEGATIVE by L3, persistence AUC ~ chance, ConvLSTM/XGBoost "
-        "AUC collapse at long lead.  (DroughtMamba = deployed calibrated 5-seed ensemble; "
+        "AUC collapse at long lead.  (DroughtMamba = final calibrated 5-seed ensemble; "
         "baselines are single runs.)")
     fig.text(0.5, -0.04, cap, ha="center", va="top", fontsize=7.7)
     fig.savefig(OUT, dpi=160, bbox_inches="tight", facecolor="white")

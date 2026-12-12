@@ -5,8 +5,8 @@
 The ConvLSTM baseline only ever saved scalar-metric JSONs (experiments/baselines/
 convlstm_lead{L}_seed42.json) -- never the (T,H,W) prediction grids. This forward-passes
 the seed-42 checkpoints over the test set and writes an npz with the SAME schema as the
-deployed predictions_mamba_dual_lead{L}.npz, so the head-to-head map figure can read both
-the same way. Calibration mirrors the deployed pipeline: scalar temperature fit on the
+final predictions_mamba_dual_lead{L}.npz, so the head-to-head map figure can read both
+the same way. Calibration mirrors the final pipeline: scalar temperature fit on the
 validation NLL (fit_T), same protocol as generate_predictions_ensemble.py.
 
 ConvLSTM has no CUDA-only kernel, so this runs fine on CPU (uses GPU if present).

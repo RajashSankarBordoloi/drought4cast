@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-Temporal stratification of forecast skill for the DEPLOYED 5-seed calibrated ensemble.
+Temporal stratification of forecast skill for the FINAL 5-seed calibrated ensemble.
 
   1. Calendar-month HSS — skill by forecast (target) month, Jan-Dec
   2. ENSO-phase HSS — skill during El Nino / La Nina / Neutral target months
 
 Reads predictions_mamba_dual_lead{1,2,3}.npz (calibrated 5-seed ensemble pred_class
 / true_class). Target month per sample comes from the npz `target_dates` field (the
-deployed npz stores valid_t == target index + a human-readable target_dates), NOT
+final npz stores valid_t == target index + a human-readable target_dates), NOT
 `valid_t + lead` — that offset was for the pre-2026-06-10 npz format. Offline/CPU.
 
 Operates on the calibrated ensemble npz. The ENSO phase of each target month is

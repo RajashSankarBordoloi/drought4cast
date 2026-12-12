@@ -20,10 +20,10 @@
     f1sev_l2: 0.293
     f1sev_l3: 0.188
 
-# RELABELLED 2026-06-13 H->A (user-approved): the baselines table compares
+# RELABELLED 2026-06-13 H->A: the baselines table compares
 # single-run models (Climatology/Persistence/XGBoost/ConvLSTM — ConvLSTM has only
 # seed42 on disk), so the mamba_dual row is reported PER-SEED for an apples-to-apples
-# comparison, NOT the 5-seed ENS-cal ensemble. The deployed headline model (ENS-cal,
+# comparison, NOT the 5-seed ENS-cal ensemble. The final headline model (ENS-cal,
 # HSS 0.455/0.279/0.181) lives in the dedicated headline/ensemble table (tier H above).
 # Methods note for the paper: state this single-run-vs-single-run framing in the
 # baselines table caption. Values verify against the BAR5 per-seed constants.
@@ -47,14 +47,14 @@
     onset_auc_l2: 0.851
     onset_auc_l3: 0.805
 
-# PROMOTED 2026-06-13 (user-approved): the deployed ENS-cal onset-vs-control AUC,
+# PROMOTED 2026-06-13: the final ENS-cal onset-vs-control AUC,
 # recomputed offline from the npz + onset/control pairs. Replaces the per-seed row
 # above as the headline elevated-risk AUC (per-seed kept as the A-tier reference).
 - artifact: elevated_risk_onset_auc_ensemble
   tier: H
   source_script: scripts/eval_elevated_risk_ensemble.py
   input: predictions_mamba_dual_lead{1,2,3}.npz + onset/control pairs
-  source_ref: "results notes §Elevated-Risk — deployed ENS-cal onset-vs-control AUC"
+  source_ref: "results notes §Elevated-Risk — final ENS-cal onset-vs-control AUC"
   metrics:
     onset_auc_l1: 0.899
     onset_auc_l2: 0.870

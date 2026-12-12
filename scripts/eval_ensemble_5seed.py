@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # scripts/eval_ensemble_5seed.py
-"""Score the probability-averaged 5-seed ensemble of the deployed v1.0 bar.
+"""Score the probability-averaged 5-seed ensemble of the final v1.0 bar.
 
 Every published v1.0 number (BAR5) is a PER-SEED metric averaged over seeds.
 The operational forecast, however, is naturally the 5-seed ensemble — and the

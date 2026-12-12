@@ -42,7 +42,7 @@ def _recompute_for(row: dict) -> dict:
     """Return {metric_key: recomputed_value_or_None} for one artifact row.
 
     Each tier is recomputed via its canonical source:
-      H (headline ensemble) -> independent recompute from the deployed npz.
+      H (headline ensemble) -> independent recompute from the final npz.
       A (per-seed / onset)   -> the in-repo BAR5 constants (provenance check; the
                                 checkpoints can't be rebuilt — BAR5-rebuild gotcha).
       V (seed spread)        -> independent recompute from the uncertainty npz.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # scripts/verification_metrics_fulltest.py
-"""Full-test verification metrics per lead for the deployed ENS-cal ensemble.
+"""Full-test verification metrics per lead for the final ENS-cal ensemble.
 
 Two metric families, both over ALL valid land pixels of the full test set (no
 onset/control subsetting), per lead, from predictions_mamba_dual_lead{L}.npz:
@@ -11,8 +11,8 @@ onset/control subsetting), per lead, from predictions_mamba_dual_lead{L}.npz:
     TP/FP/FN/TN over valid land pixels
     POD (prob. of detection / recall) = TP / (TP + FN)
     FAR (false-alarm RATE, as in eval_elevated_risk) = FP / (FP + TN)
-        -- NOTE: this is the false-alarm RATE FP/(FP+TN), the user's requested
-           definition, NOT the false-alarm RATIO FP/(TP+FP).
+        -- NOTE: this is the false-alarm RATE FP/(FP+TN), the definition used
+           throughout this repo, NOT the false-alarm RATIO FP/(TP+FP).
     CSI (critical success index / threat score) = TP / (TP + FP + FN)
 
   Distributional / probabilistic (the model's full 3-class output, argmax for HSS):
@@ -20,7 +20,7 @@ onset/control subsetting), per lead, from predictions_mamba_dual_lead{L}.npz:
     CRPS = raw mean ordinal CRPS              (training.metrics._ordinal_crps)
     CRPSS= ordinal CRPS skill vs train climo  (training.metrics.crpss)
 
-Known-answer (asserts at runtime): POD@0.20 reproduces the deployed elevated-risk
+Known-answer (asserts at runtime): POD@0.20 reproduces the final elevated-risk
 recall@0.20 = 0.646 / 0.396 / 0.299 (eval_elevated_risk_ensemble.json) for L1/2/3.
 
 Outputs:
@@ -48,7 +48,7 @@ OUT_DIR = Path("experiments")
 OUT_JSON = OUT_DIR / "verification_metrics_fulltest.json"
 OUT_PNG = OUT_DIR / "verification_metrics_fulltest.png"
 
-# Known-answer anchor: deployed ENS-cal elevated-risk recall@0.20 (= POD).
+# Known-answer anchor: final ENS-cal elevated-risk recall@0.20 (= POD).
 POD_EXPECTED = {1: 0.646, 2: 0.396, 3: 0.299}
 
 
@@ -134,7 +134,7 @@ def main():
     tbl.auto_set_font_size(False); tbl.set_fontsize(10); tbl.scale(1, 1.6)
     for j in range(len(cols)):
         tbl[0, j].set_facecolor("#34495e"); tbl[0, j].set_text_props(color="w")
-    ax.set_title("Full-test verification metrics -- deployed ENS-cal ensemble (test 2016-2022)\n"
+    ax.set_title("Full-test verification metrics -- final ENS-cal ensemble (test 2016-2022)\n"
                  "event = P(SEV)>0.20 for POD/FAR/CSI (FAR = false-alarm RATE FP/(FP+TN)); "
                  "HSS = 3-class argmax; CRPS/CRPSS = ordinal",
                  fontsize=8.5, pad=10)

@@ -3,22 +3,22 @@
 """
 DroughtMamba — spatiotemporal drought forecasting backbone.
 
-Information flow (full design):
-  Step 1+2  [DONE]
+Information flow:
+  Stages 1-2: per-pixel temporal
     feat_proj  : 31→32 at full (129,135), 3×3 DW-sep + GroupNorm + GELU + SE
     temporal   : (B×H×W, T=6, 32) per-pixel Mamba — zero spatial mixing
     → temporal_out: (B, 32, H, W)
 
-  Step 3  [DONE]
+  Stage 3: local spatial refinement
     local_refine: 32→32, 3×3 DW-sep + residual
     → spatial_local: (B, 32, H, W)
 
-  Step 4  [DONE]
+  Stage 4: patch transformer
     patch_transformer: max+mean pool 3×3 → (B, 1935, 64) → 1-layer Transformer
                        → bilinear upsample 3× → (B, 64, H, W)
     → h_patch: (B, 64, H, W)
 
-  Step 5  [THIS COMMIT]
+  Stage 5: fusion and head
     pixel_proj  : spatial_local 32→64 (1×1 conv) = h_pixel
     fusion      : h = h_pixel + h_patch           (B, 64, H, W)
     persistence : x[:,13:17,-1] (4ch: one-hot+SMP) → 1×1+GN+GELU → 32ch
