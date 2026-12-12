@@ -139,6 +139,9 @@ cluster.
 pytest tests
 ```
 
+Many tests need the preprocessed data, saved predictions or checkpoints, which are not in the
+repo, so the full suite runs only on a machine that has them.
+
 ## Preprocessing
 
 ```bash
