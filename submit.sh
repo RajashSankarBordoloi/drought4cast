@@ -1,5 +1,5 @@
 #!/bin/bash
-# submit.sh — Submit any droughtmamba2.0 command to the SLURM cluster.
+# submit.sh — Submit a training or evaluation command to a SLURM cluster.
 #
 # Usage:
 #   ./submit.sh python train.py --lead 1 --seed 42
@@ -10,9 +10,12 @@
 
 set -e
 
-PROJECT_DIR="/home/rajashb/drought4cast"
-CONDA_BASE="/home/rajashb/miniconda3"
-CONDA_ENV="mamba"
+# Cluster settings: override any of these in the environment.
+PROJECT_DIR="${PROJECT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
+CONDA_BASE="${CONDA_BASE:-$HOME/miniconda3}"
+CONDA_ENV="${CONDA_ENV:-mamba}"
+PARTITION="${PARTITION:-production}"
+NOTIFY="${NOTIFY:-0}"   # 1 = start jobs/watch_job.sh (Telegram progress updates; needs jobs/tg.sh credentials)
 
 # ── Validate ──────────────────────────────────────────────────────────────────
 if [ $# -eq 0 ] || [ "$1" = "--help" ] || [ "$1" = "-h" ]; then
@@ -49,7 +52,7 @@ JOB_SCRIPT=$(mktemp /tmp/dm2_job_XXXXXX.sh)
 # Part 1 — SBATCH directives (unquoted heredoc: $SCRIPT and $LOG_PREFIX expand now)
 cat > "${JOB_SCRIPT}" << HEADER
 #!/bin/bash
-#SBATCH --partition=production
+#SBATCH --partition=${PARTITION}
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=32G
@@ -60,12 +63,14 @@ cat > "${JOB_SCRIPT}" << HEADER
 HEADER
 
 # Part 2 — Static setup (quoted heredoc: $(date) and $(hostname) run at job time)
-cat >> "${JOB_SCRIPT}" << 'SETUP'
+cat >> "${JOB_SCRIPT}" << SETUP
 
-source /home/rajashb/miniconda3/etc/profile.d/conda.sh
-conda activate mamba
-cd /home/rajashb/drought4cast
+source "${CONDA_BASE}/etc/profile.d/conda.sh"
+conda activate "${CONDA_ENV}"
+cd "${PROJECT_DIR}"
 export MKL_THREADING_LAYER=GNU
+SETUP
+cat >> "${JOB_SCRIPT}" << 'SETUP'
 
 echo "[Job] Started at $(date)"
 echo "[Job] Node:    $(hostname)"
@@ -95,16 +100,19 @@ rm -f "${JOB_SCRIPT}"
 
 LOG_FILE="${LOG_PREFIX}_${JOB_ID}.out"
 
-# Auto-start watcher on login node (live progress + final notification to phone)
-LABEL="${SCRIPT} $(echo "$@" | grep -oP '\-\-backbone \S+|\-\-lead \S+|\-\-exp_tag \S+|\-\-no_\S+|\-\-seq_len \S+' | tr '\n' ' ')"
-nohup bash "${PROJECT_DIR}/jobs/watch_job.sh" \
-    "${JOB_ID}" "${LOG_FILE}" "${LABEL}" \
-    > "${PROJECT_DIR}/jobs/logs/watch_${JOB_ID}.log" 2>&1 &
-WATCH_PID=$!
+# Optional watcher on the login node (progress notifications), off by default
+WATCH_PID="off"
+if [ "${NOTIFY}" = "1" ]; then
+    LABEL="${SCRIPT} $(echo "$@" | grep -oP '\-\-backbone \S+|\-\-lead \S+|\-\-exp_tag \S+|\-\-no_\S+|\-\-seq_len \S+' | tr '\n' ' ')"
+    nohup bash "${PROJECT_DIR}/jobs/watch_job.sh" \
+        "${JOB_ID}" "${LOG_FILE}" "${LABEL}" \
+        > "${PROJECT_DIR}/jobs/logs/watch_${JOB_ID}.log" 2>&1 &
+    WATCH_PID=$!
+fi
 
 echo ""
 echo "  Submitted  job ${JOB_ID}"
-echo "  Watcher    pid ${WATCH_PID} (live phone updates)"
+echo "  Watcher    ${WATCH_PID}"
 echo "  Command  : $*"
 echo "  Logs     : ${LOG_FILE}"
 echo "             ${LOG_PREFIX}_${JOB_ID}.err"

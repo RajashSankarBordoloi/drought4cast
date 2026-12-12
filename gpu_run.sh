@@ -10,18 +10,22 @@
 
 set -e
 
-PROJECT_DIR="/home/rajashb/drought4cast"
+# Cluster settings: override any of these in the environment.
+PROJECT_DIR="${PROJECT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
+CONDA_BASE="${CONDA_BASE:-$HOME/miniconda3}"
+CONDA_ENV="${CONDA_ENV:-mamba}"
+PARTITION="${PARTITION:-production}"
 
 # Write everything to a temp script on the shared NFS filesystem
 # (/tmp is local to each node — use the project dir which all nodes can see)
 TMPSCRIPT="${PROJECT_DIR}/.gpu_run_$$.sh"
 
 # Part 1 — static setup (quoted heredoc: runs at job time)
-cat > "${TMPSCRIPT}" << 'SETUP'
+cat > "${TMPSCRIPT}" << SETUP
 #!/bin/bash
-source /home/rajashb/miniconda3/etc/profile.d/conda.sh
-conda activate mamba
-cd /home/rajashb/drought4cast
+source "${CONDA_BASE}/etc/profile.d/conda.sh"
+conda activate "${CONDA_ENV}"
+cd "${PROJECT_DIR}"
 export MKL_THREADING_LAYER=GNU
 SETUP
 
@@ -31,7 +35,7 @@ echo ""           >> "${TMPSCRIPT}"
 
 # Run on a GPU node and block until done
 srun \
-    --partition=production \
+    --partition="${PARTITION}" \
     --gres=gpu:1 \
     --cpus-per-task=4 \
     --mem=16G \
