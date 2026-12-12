@@ -1,7 +1,7 @@
 # training/trainer.py
 
 """
-Training loop for droughtmamba2.0.
+Training loop for DroughtMamba.
 
 Design:
   - LR schedule: linear warmup (warmup_epochs) then CosineAnnealingWarmRestarts

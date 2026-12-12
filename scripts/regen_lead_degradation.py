@@ -6,7 +6,7 @@ Layout matches the original experiments/lead_degradation_{Mon}_{YYYY}.png:
 3 rows (lead 1/2/3) x 4 cols (Ground Truth | Predicted Class | P(SEV) heatmap |
 Detection @0.2 with TP/FP/FN/TN). The original producer lived in the archived old
 codebase; this version reads predictions_mamba_dual_lead{1,2,3}.npz directly, so it
-reflects whatever the deployed forecast is (calibrated 5-seed ensemble since v1.1).
+reflects whatever the final forecast is (calibrated 5-seed ensemble since v1.1).
 
 Usage: python scripts/regen_lead_degradation.py
 """

@@ -3,8 +3,8 @@
 Standalone verification for the new drought4cast-compatible dataset loader.
 No GPU, no model required.
 
-Run from droughtmamba2.0/:
-    python utils/verify_dataset.py
+Run from the repo root:
+    python scripts/verify_data.py
 
 Checks:
   1. Split sizes:   train=342, val=72, test=72

@@ -4,7 +4,7 @@
 Regenerate predictions_mamba_dual_lead{1,2,3}.npz as the CALIBRATED 5-SEED ENSEMBLE.
 
 Replaces the single-seed-42 raw-softmax files from scripts/generate_predictions.py.
-Per the 2026-06-10 final review (experiment_log §Final review), the deployed forecast
+Per the 2026-06-10 final review, the final forecast
 is mean over seeds of softmax(logits / T_seed), T fitted per seed on val NLL —
 this beats the per-seed bar on every metric at every lead (CRPS gain Jensen-guaranteed).
 

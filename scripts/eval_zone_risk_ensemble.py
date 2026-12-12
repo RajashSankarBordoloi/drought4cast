@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Zone-level elevated-risk AUC for the DEPLOYED 5-seed calibrated ensemble, leads 1-3.
+Zone-level elevated-risk AUC for the FINAL 5-seed calibrated ensemble, leads 1-3.
 
 Recomputes the agroclimatic-zone AUC breakdown (NW/NE/IGP/Central/South) from the
-deployed prediction npz (predictions_mamba_dual_lead{L}.npz) + onset/control pairs,
+final prediction npz (predictions_mamba_dual_lead{L}.npz) + onset/control pairs,
 instead of per-seed checkpoint forward passes (eval/eval_zone_risk.py). Zone-mean
 P(SEV) per onset/control TARGET MONTH; AUC over {onset zone-months} vs {control
 zone-months}. Offline/CPU.

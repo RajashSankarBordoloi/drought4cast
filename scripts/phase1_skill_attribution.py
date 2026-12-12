@@ -13,7 +13,7 @@ Outputs:
     experiments/phase1_skill_attribution.md
 
 Usage:
-    conda activate mamba && cd /home/rajashb/drought4cast
+    conda activate mamba  # from the repo root
     python scripts/phase1_skill_attribution.py
 """
 from __future__ import annotations

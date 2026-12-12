@@ -90,7 +90,7 @@ import numpy as np
 
 @pytest.mark.parametrize("lead", [1, 2, 3])
 def test_npz_exposes_reliability_fields(lead):
-    # Figure regen (Task 6) reads the deployed npz, not a checkpoint forward pass:
+    # Figure regen (Task 6) reads the final npz, not a checkpoint forward pass:
     # probs_sev (calibrated ENS) vs (true_class==0) over land must be well-formed.
     d = np.load(f"predictions_mamba_dual_lead{lead}.npz", allow_pickle=True)
     p = d["probs_sev"][:, d["mask"]].ravel()
@@ -101,7 +101,7 @@ def test_npz_exposes_reliability_fields(lead):
 
 @pytest.mark.parametrize("lead", [1, 2, 3])
 def test_npz_exposes_spatial_fields(lead):
-    # spatial_skill_maps needs deployed pred_class + true_class for per-pixel HSS.
+    # spatial_skill_maps needs final pred_class + true_class for per-pixel HSS.
     d = np.load(f"predictions_mamba_dual_lead{lead}.npz", allow_pickle=True)
     assert set(np.unique(d["pred_class"][:, d["mask"]])) <= {0, 1, 2}
     assert set(np.unique(d["true_class"][:, d["mask"]])) <= {0, 1, 2}
@@ -110,7 +110,7 @@ def test_npz_exposes_spatial_fields(lead):
 def test_ensemble_elevated_risk_matches_cal_ensemble_anchor():
     # Known-answer: the ENS-cal elevated-risk recompute's full-test recall/FAR@0.20
     # from the npz must reproduce the cal_ensemble row already in
-    # experiments/eval_thr_calibrated.json (proves npz P(SEV) == deployed ENS-cal).
+    # experiments/eval_thr_calibrated.json (proves npz P(SEV) == final ENS-cal).
     from scripts.eval_elevated_risk_ensemble import full_test_threshold_metrics
     m = full_test_threshold_metrics(1)[0.20]
     assert abs(m["recall"] - 0.6459) <= 1e-3, m

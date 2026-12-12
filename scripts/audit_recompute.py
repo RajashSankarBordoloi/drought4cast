@@ -1,5 +1,5 @@
 # scripts/audit_recompute.py
-"""Recompute H-tier (ENS-cal) metrics from the deployed prediction npz — SSOT.
+"""Recompute H-tier (ENS-cal) metrics from the final prediction npz — SSOT.
 
 Reads predictions_mamba_dual_lead{L}.npz (calibrated 5-seed ensemble probs) and
 feeds them through scripts.eval_ensemble_5seed.metrics_from_probs — the identical
@@ -27,7 +27,7 @@ def _load(lead: int) -> tuple[torch.Tensor, torch.Tensor]:
     return torch.from_numpy(probs).float(), torch.from_numpy(tc)
 
 def recompute_h_tier(lead: int) -> dict:
-    """Returns {hss, crpss, auc, f1sev} from the deployed npz."""
+    """Returns {hss, crpss, auc, f1sev} from the final npz."""
     probs, targets = _load(lead)
     return metrics_from_probs(probs, targets)
 
