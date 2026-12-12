@@ -59,15 +59,15 @@ those differences are not resolvable on this test set. At three months DroughtMa
 positive RPSS while persistence and ConvLSTM fall below climatology, and its onset AUC stays
 at 0.81 to 0.84 against 0.71 for XGBoost and 0.59 for ConvLSTM.
 
-### Calibration — reliability diagrams (leads 1 / 2 / 3)
+### Calibration: reliability diagrams at leads 1, 2 and 3
 
 ![Reliability diagrams](assets/results/reliability_diagrams.png)
 
-### Case study — 2018–19 drought, Oct 2018–Mar 2019 (onset → decay)
+### Case study: the 2018–19 drought, October 2018 to March 2019
 
 ![2018–19 case study](assets/results/case_study_2018_paper.png)
 
-### Where it works and fails — per-pixel skill maps
+### Where it works and where it fails (per-pixel skill)
 
 ![Per-pixel skill maps](assets/results/spatial_skill_maps.png)
 
@@ -79,7 +79,7 @@ drought4cast/
 ├── train.py                   single-seed training entry point
 ├── train_multiseed.py         5-seed sweep entry point
 ├── models/
-│   ├── drought_mamba.py       DroughtMamba — final model (encoder + temporal Mamba + decoder)
+│   ├── drought_mamba.py       final model (encoder, temporal Mamba, decoder)
 │   ├── encoder.py             DepthwiseSeparableBlock, SqueezeExcitation
 │   ├── mamba_block.py         TemporalMambaBlock, SpatialMambaLayer
 │   ├── decoder.py             spatial decoder head
@@ -112,10 +112,10 @@ drought4cast/
 │   └── exploratory/                      one-off diagnostics, not used for results
 ├── docs/alignment_audit/      registry of cited values and their source scripts
 ├── tests/                     unit tests
-├── data/                      raw/ and processed/ — gitignored
-├── checkpoints/               model weights — gitignored
-├── experiments/               eval outputs (JSON + PNG) — gitignored
-└── logs/                      training logs — gitignored
+├── data/                      raw/ and processed/, not committed
+├── checkpoints/               model weights, not committed
+├── experiments/               eval outputs (JSON + PNG), not committed
+└── logs/                      training logs, not committed
 ```
 
 ## Setup
